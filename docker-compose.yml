@@ -1,0 +1,23 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: bautrack-postgres
+    environment:
+      POSTGRES_DB: bautrack
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5434:5432"
+    volumes:
+      - bautrack-postgres-data:/var/lib/postgresql/data
+
+  adminer:
+    image: adminer:4
+    container_name: bautrack-adminer
+    depends_on:
+      - postgres
+    ports:
+      - "8080:8080"
+
+volumes:
+  bautrack-postgres-data:
