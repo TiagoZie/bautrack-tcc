@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import './App.css'
+import logo from "../src/assets/logo_maior.png"
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:3333'
 
@@ -224,7 +225,7 @@ function App() {
     <main className="app-shell">
       <aside className="sidebar">
         <div className="brand">
-          <span className="brand-mark">B</span>
+          <img src={logo} className="brand-logo" alt="Bautrack"/>
           <div>
             <strong>Bautrack</strong>
             <span>Gestao de obras</span>
@@ -256,11 +257,14 @@ function App() {
             </p>
           </div>
           <div className="topbar-actions">
-            <button type="button" className="icon-button" aria-label="Gerar relatorio">
-              REL
-            </button>
             <button type="button" className="primary-button">
               Nova meta diaria
+            </button>
+            <button type="button" className="icon-button" aria-label="Gerar relatorio">
+              Relatórios
+            </button>
+            <button type="button" className="icon-button" onClick={() => navigate("/obras")}>
+              Adicionar Obra
             </button>
             <button type="button" className="secondary-button" onClick={() => setSession(null)}>
               Sair
@@ -551,10 +555,10 @@ function AuthGate({ error, onUserLogin, onWorkerEntry, setError }) {
     <main className="auth-shell">
       <section className="auth-panel">
         <div className="brand auth-brand">
-          <span className="brand-mark">B</span>
+          <img src={logo} className="brand-logo" alt="Bautrack"/>
           <div>
             <strong>Bautrack</strong>
-            <span>Entrada por perfil</span>
+            <span>Bem-vindo</span>
           </div>
         </div>
 

@@ -315,7 +315,11 @@ select:focus {
   border-color: #276749;
   background: #276749;
 }
-
+.brand-logo{
+    width:42px;
+    height:42px;
+    object-fit:contain;
+}
 .secondary-button:hover,
 .segmented-control button:hover,
 .icon-button:hover {
