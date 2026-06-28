@@ -1,6 +1,186 @@
-function Dashboard() {
-  return (
-    <main className="app-shell">
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from "react-router-dom";
+import '../App.css'
+import logo from "../src/assets/logo_maior.png"
+
+import Metric from "../components/Metric";
+import StatusBadge from "../components/StatusBadge";
+
+const works = [
+  {
+    id: 1,
+    name: 'Residencial Aurora',
+    manager: 'Tiago',
+    crew: 'Equipe Alfa',
+    stage: 'Estrutura',
+    progress: 62,
+    deadline: '28 jun',
+    budget: 485000,
+    spent: 317800,
+    delayRisk: 'medio',
+    weatherImpact: 2,
+  },
+  {
+    id: 2,
+    name: 'Galpao Norte',
+    manager: 'Tiago',
+    crew: 'Equipe Beta',
+    stage: 'Fundacao',
+    progress: 38,
+    deadline: '14 jul',
+    budget: 720000,
+    spent: 214300,
+    delayRisk: 'alto',
+    weatherImpact: 5,
+  },
+  {
+    id: 3,
+    name: 'Casa Horizonte',
+    manager: 'Tiago',
+    crew: 'Equipe Delta',
+    stage: 'Acabamento',
+    progress: 84,
+    deadline: '06 jun',
+    budget: 265000,
+    spent: 231600,
+    delayRisk: 'baixo',
+    weatherImpact: 1,
+  },
+]
+
+const dailyGoals = [
+  {
+    id: 1,
+    work: 'Residencial Aurora',
+    task: 'Concretar vigas do bloco B',
+    owner: 'Equipe Alfa',
+    status: 'Em andamento',
+    photos: 8,
+    sentAt: '07:30',
+  },
+  {
+    id: 2,
+    work: 'Galpao Norte',
+    task: 'Finalizar formas da sapata S12',
+    owner: 'Equipe Beta',
+    status: 'Atrasada',
+    photos: 3,
+    sentAt: '07:15',
+  },
+  {
+    id: 3,
+    work: 'Casa Horizonte',
+    task: 'Instalar revestimento da cozinha',
+    owner: 'Equipe Delta',
+    status: 'Concluida',
+    photos: 12,
+    sentAt: '08:05',
+  },
+]
+
+const expenses = [
+  { item: 'Cimento CP-II', work: 'Residencial Aurora', value: 18400, type: 'Material' },
+  { item: 'Mao de obra semanal', work: 'Galpao Norte', value: 32800, type: 'Equipe' },
+  { item: 'Locacao betoneira', work: 'Casa Horizonte', value: 2400, type: 'Equipamento' },
+  { item: 'Aco CA-50', work: 'Galpao Norte', value: 59600, type: 'Material' },
+]
+
+const materialPrices = [
+  { item: 'Cimento 50kg', supplier: 'Loja A', market: 39.9, paid: 44.5, diff: 11.5 },
+  { item: 'Aco CA-50 12mm', supplier: 'Loja B', market: 36.2, paid: 35.8, diff: -1.1 },
+  { item: 'Tijolo ceramico milheiro', supplier: 'Loja C', market: 920, paid: 1075, diff: 16.8 },
+]
+
+const whatsappThreads = [
+  { crew: 'Equipe Alfa', last: 'Fotos recebidas da viga B4', unread: 2, tone: 'ok' },
+  { crew: 'Equipe Beta', last: 'Solicitado reforco para drenagem', unread: 5, tone: 'alert' },
+  { crew: 'Equipe Delta', last: 'Meta do dia concluida', unread: 0, tone: 'done' },
+]
+
+const weatherLog = [
+  { day: 'Seg', rain: '4 mm', condition: 'Nublado', impact: 'Baixo' },
+  { day: 'Ter', rain: '22 mm', condition: 'Chuva forte', impact: 'Alto' },
+  { day: 'Qua', rain: '9 mm', condition: 'Instavel', impact: 'Medio' },
+  { day: 'Qui', rain: '0 mm', condition: 'Seco', impact: 'Baixo' },
+]
+
+const formatCurrency = (value) =>
+  new Intl.NumberFormat('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+    maximumFractionDigits: 0,
+  }).format(value)
+
+  function Dashboard({ session, setSession }) {
+  const navigate = useNavigate();
+
+    const [apiWorks, setApiWorks] = useState([])
+    const [accessCodes, setAccessCodes] = useState([])
+    const [codeError, setCodeError] = useState('')
+    const [activeWorkId, setActiveWorkId] = useState(1)
+    const [message, setMessage] = useState(
+        'Bom dia, equipe. Enviar fotos antes das 11h e confirmar consumo de materiais.',
+    )
+    const visibleWorks = useMemo(
+        () => (apiWorks.length > 0 ? apiWorks.map(normalizeApiWork) : works),
+        [apiWorks],
+    )
+    const activeWork = visibleWorks.find((work) => work.id === activeWorkId) || visibleWorks[0]
+
+    async function loadProtectedData() {
+      const [worksResponse, codesResponse] = await Promise.all([
+        apiRequest('/works', { token: session.token }),
+        apiRequest('/access-codes', { token: session.token }),
+      ])
+      useEffect(() => {
+        if (!session?.token) return;
+
+         loadProtectedData().catch(console.error);
+        }, [session]);
+      setApiWorks(worksResponse.works || [])
+      setAccessCodes(codesResponse.accessCodes || [])
+
+      if (worksResponse.works?.[0]) {
+        setActiveWorkId(worksResponse.works[0].id)
+      }
+    }
+    const totals = useMemo(() => {
+    const budget = visibleWorks.reduce((sum, work) => sum + work.budget, 0)
+    const spent = visibleWorks.reduce((sum, work) => sum + work.spent, 0)
+    const avgProgress = Math.round(
+      visibleWorks.reduce((sum, work) => sum + work.progress, 0) / visibleWorks.length,
+    )
+    return { budget, spent, avgProgress, balance: budget - spent }
+    }, [visibleWorks])
+    const workGoals = dailyGoals.filter((goal) => goal.work === activeWork.name)
+    const workExpenses = expenses.filter((expense) => expense.work === activeWork.name)
+
+
+
+  async function handleCreateAccessCode(event) {
+    event.preventDefault()
+    setCodeError('')
+    const form = new FormData(event.currentTarget)
+
+    try {
+      const data = await apiRequest('/access-codes', {
+        method: 'POST',
+        token: session.token,
+        body: {
+          workId: form.get('workId'),
+          crewLabel: form.get('crewLabel'),
+          expiresInHours: Number(form.get('expiresInHours')),
+        },
+      })
+
+      setAccessCodes((current) => [data.accessCode, ...current])
+      event.currentTarget.reset()
+    } catch (error) {
+      setCodeError(error.message)
+    }
+  }
+    return (
+            <main className="app-shell">
       <aside className="sidebar">
         <div className="brand">
           <img src={logo} className="brand-logo" alt="Bautrack"/>
@@ -286,7 +466,7 @@ function Dashboard() {
         </section>
       </section>
     </main>
-  )
+  );
 }
 
-export default Dashboard
+export default Dashboard;
