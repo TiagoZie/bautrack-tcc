@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from "react-router-dom";
 import '../App.css'
-import logo from "../src/assets/logo_maior.png"
+import logo from "../assets/logo_maior.png"
+import Sidebar from '../components/sidebar';  
 
-import Metric from "../components/Metric";
-import StatusBadge from "../components/StatusBadge";
+//import Metric from "../components/Metric";
+//import StatusBadge from "../components/StatusBadge";
 
 const works = [
   {
@@ -132,17 +133,17 @@ const formatCurrency = (value) =>
         apiRequest('/works', { token: session.token }),
         apiRequest('/access-codes', { token: session.token }),
       ])
-      useEffect(() => {
-        if (!session?.token) return;
+    }
+    useEffect(() => {
+      if (!session?.token) return;
 
-         loadProtectedData().catch(console.error);
-        }, [session]);
-      setApiWorks(worksResponse.works || [])
-      setAccessCodes(codesResponse.accessCodes || [])
+        loadProtectedData().catch(console.error);
+      }, [session]);
+    setApiWorks(worksResponse.works || [])
+    setAccessCodes(codesResponse.accessCodes || [])
 
-      if (worksResponse.works?.[0]) {
-        setActiveWorkId(worksResponse.works[0].id)
-      }
+    if (worksResponse.works?.[0]) {
+      setActiveWorkId(worksResponse.works[0].id)
     }
     const totals = useMemo(() => {
     const budget = visibleWorks.reduce((sum, work) => sum + work.budget, 0)
@@ -180,30 +181,8 @@ const formatCurrency = (value) =>
     }
   }
     return (
-            <main className="app-shell">
-      <aside className="sidebar">
-        <div className="brand">
-          <img src={logo} className="brand-logo" alt="Bautrack"/>
-          <div>
-            <strong>Bautrack</strong>
-            <span>Gestao de obras</span>
-          </div>
-        </div>
-
-        <nav className="nav-list" aria-label="Modulos do sistema">
-          <a href="#obras">Obras</a>
-          <a href="#metas">Metas</a>
-          <a href="#whatsapp">WhatsApp</a>
-          <a href="#custos">Custos</a>
-          <a href="#analises">Analises</a>
-        </nav>
-
-        <section className="pilot-box">
-          <span className="eyebrow">Piloto real</span>
-          <strong>7 semanas</strong>
-          <p>Coleta de metas, fotos, custos e clima para medir impacto operacional.</p>
-        </section>
-      </aside>
+    <main className="app-shell">
+      <Sidebar />
 
       <section className="workspace">
         <header className="topbar">
