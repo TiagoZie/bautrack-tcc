@@ -87,6 +87,20 @@ select:focus {
   font-weight: 750;
 }
 
+.form-success {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  color: #276749;
+  background: #e7f5dc;
+  font-size: 14px;
+  font-weight: 750;
+}
+
+.form-panel {
+  max-width: 640px;
+}
+
 .worker-panel h1 {
   margin: 4px 0 6px;
 }

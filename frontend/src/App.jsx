@@ -1,5 +1,11 @@
 import { useState } from 'react'
-import Dashboard from "./pages/dashboard.jsx"
+import { Navigate, Route, Routes } from 'react-router-dom'
+import './App.css'
+import { apiRequest } from './services/api'
+import AuthGate from './pages/AuthGate'
+import Dashboard from './pages/dashboard'
+import NovasObras from './pages/novas_obras'
+import WorkerApp from './pages/WorkerApp'
 
 
 function App() {
@@ -52,19 +58,17 @@ function App() {
 
   if (session.type === "worker") {
     return (
-      <WorkerApp
-        session={session}
-        onLogout={() => setSession(null)}
-      />
+      <WorkerApp session={session} onLogout={() => setSession(null)} />
     )
   }
 
 
   return (
-    <Dashboard
-      session={session}
-      setSession={setSession}
-    />
+    <Routes>
+      <Route path="/" element={<Dashboard session={session} setSession={setSession} />} />
+      <Route path="/obras" element={<NovasObras session={session} />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
   )
 }
 

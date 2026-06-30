@@ -1,11 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from "react-router-dom";
-import '../App.css'
-import logo from "../assets/logo_maior.png"
-import Sidebar from '../components/sidebar';  
-
-//import Metric from "../components/Metric";
-//import StatusBadge from "../components/StatusBadge";
+import { useNavigate } from 'react-router-dom'
+import Metric from '../components/Metric'
+import Sidebar from '../components/sidebar'
+import StatusBadge from '../components/StatusBadge'
+import { apiRequest } from '../services/api'
 
 const works = [
   {
@@ -112,49 +110,76 @@ const formatCurrency = (value) =>
     maximumFractionDigits: 0,
   }).format(value)
 
-  function Dashboard({ session, setSession }) {
-  const navigate = useNavigate();
+const formatDeadline = (date) => {
+  if (!date) return 'Sem prazo'
 
-    const [apiWorks, setApiWorks] = useState([])
-    const [accessCodes, setAccessCodes] = useState([])
-    const [codeError, setCodeError] = useState('')
-    const [activeWorkId, setActiveWorkId] = useState(1)
-    const [message, setMessage] = useState(
-        'Bom dia, equipe. Enviar fotos antes das 11h e confirmar consumo de materiais.',
-    )
-    const visibleWorks = useMemo(
-        () => (apiWorks.length > 0 ? apiWorks.map(normalizeApiWork) : works),
-        [apiWorks],
-    )
-    const activeWork = visibleWorks.find((work) => work.id === activeWorkId) || visibleWorks[0]
+  return new Intl.DateTimeFormat('pt-BR', {
+    day: '2-digit',
+    month: 'short',
+  }).format(new Date(date))
+}
+
+const normalizeApiWork = (work) => ({
+  id: work.id,
+  name: work.name,
+  manager: work.manager_name || 'Sem responsavel',
+  crew: 'Equipe da obra',
+  stage: work.stage || 'Planejamento',
+  progress: Number(work.progress || 0),
+  deadline: formatDeadline(work.deadline),
+  budget: Number(work.budget_cents || 0) / 100,
+  spent: 0,
+  delayRisk: Number(work.progress || 0) < 40 ? 'medio' : 'baixo',
+  weatherImpact: 0,
+})
+
+function Dashboard({ session, setSession }) {
+  const navigate = useNavigate()
+
+  const [apiWorks, setApiWorks] = useState([])
+  const [accessCodes, setAccessCodes] = useState([])
+  const [codeError, setCodeError] = useState('')
+  const [activeWorkId, setActiveWorkId] = useState(1)
+  const [message, setMessage] = useState(
+    'Bom dia, equipe. Enviar fotos antes das 11h e confirmar consumo de materiais.',
+  )
+
+  const visibleWorks = useMemo(
+    () => (apiWorks.length > 0 ? apiWorks.map(normalizeApiWork) : works),
+    [apiWorks],
+  )
+  const activeWork = visibleWorks.find((work) => work.id === activeWorkId) || visibleWorks[0]
+
+  useEffect(() => {
+    if (!session?.token) return
 
     async function loadProtectedData() {
       const [worksResponse, codesResponse] = await Promise.all([
         apiRequest('/works', { token: session.token }),
         apiRequest('/access-codes', { token: session.token }),
       ])
-    }
-    useEffect(() => {
-      if (!session?.token) return;
 
-        loadProtectedData().catch(console.error);
-      }, [session]);
-    setApiWorks(worksResponse.works || [])
-    setAccessCodes(codesResponse.accessCodes || [])
+      setApiWorks(worksResponse.works || [])
+      setAccessCodes(codesResponse.accessCodes || [])
 
-    if (worksResponse.works?.[0]) {
-      setActiveWorkId(worksResponse.works[0].id)
+      if (worksResponse.works?.[0]) {
+        setActiveWorkId(worksResponse.works[0].id)
+      }
     }
-    const totals = useMemo(() => {
+
+    loadProtectedData().catch((error) => setCodeError(error.message))
+  }, [session?.token])
+
+  const totals = useMemo(() => {
     const budget = visibleWorks.reduce((sum, work) => sum + work.budget, 0)
     const spent = visibleWorks.reduce((sum, work) => sum + work.spent, 0)
     const avgProgress = Math.round(
-      visibleWorks.reduce((sum, work) => sum + work.progress, 0) / visibleWorks.length,
+      visibleWorks.reduce((sum, work) => sum + work.progress, 0) / (visibleWorks.length || 1),
     )
     return { budget, spent, avgProgress, balance: budget - spent }
-    }, [visibleWorks])
-    const workGoals = dailyGoals.filter((goal) => goal.work === activeWork.name)
-    const workExpenses = expenses.filter((expense) => expense.work === activeWork.name)
+  }, [visibleWorks])
+  const workGoals = dailyGoals.filter((goal) => goal.work === activeWork.name)
+  const workExpenses = expenses.filter((expense) => expense.work === activeWork.name)
 
 
 

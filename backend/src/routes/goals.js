@@ -71,6 +71,49 @@ goalsRouter.post('/', requireUser, async (req, res, next) => {
   }
 })
 
+goalsRouter.patch('/:goalId/status', requireUser, async (req, res, next) => {
+  try {
+    const { status } = req.body
+    const allowedStatuses = ['pending', 'completed', 'delayed']
+
+    if (!allowedStatuses.includes(status)) {
+      return res.status(400).json({ error: 'Invalid goal status.' })
+    }
+
+    const goal = await query(
+      `
+        SELECT daily_goals.id, works.manager_id
+        FROM daily_goals
+        JOIN works ON works.id = daily_goals.work_id
+        WHERE daily_goals.id = $1
+      `,
+      [req.params.goalId],
+    )
+
+    if (!goal.rows[0]) {
+      return res.status(404).json({ error: 'Goal not found.' })
+    }
+
+    if (req.user.role === 'site_manager' && goal.rows[0].manager_id !== req.user.id) {
+      return res.status(403).json({ error: 'You can only update goals for your own works.' })
+    }
+
+    const result = await query(
+      `
+        UPDATE daily_goals
+        SET status = $1
+        WHERE id = $2
+        RETURNING *
+      `,
+      [status, req.params.goalId],
+    )
+
+    return res.json({ goal: result.rows[0] })
+  } catch (error) {
+    return next(error)
+  }
+})
+
 goalsRouter.get('/worker/today', requireWorker, async (req, res, next) => {
   try {
     const result = await query(
