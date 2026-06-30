@@ -280,6 +280,15 @@ select:focus {
   margin-bottom: 18px;
 }
 
+.work-selector {
+  min-width: min(100%, 320px);
+  display: grid;
+  gap: 6px;
+  color: #40534d;
+  font-size: 13px;
+  font-weight: 750;
+}
+
 .panel h2,
 .work-detail h3 {
   margin: 4px 0 0;
@@ -316,6 +325,13 @@ select:focus {
   font-size: 14px;
   font-weight: 750;
   cursor: pointer;
+}
+
+.button-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
 }
 
 .segmented-control button.is-active {
@@ -433,6 +449,24 @@ button:disabled {
 .thread-list {
   display: grid;
   gap: 10px;
+}
+
+.empty-state {
+  margin: 0;
+  color: #64756f;
+}
+
+.stacked-item {
+  align-items: stretch;
+  flex-direction: column;
+}
+
+.goal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
 }
 
 .goal-item,

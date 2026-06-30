@@ -11,11 +11,12 @@ function NovasObras({ session }) {
 
   async function handleSubmit(event) {
     event.preventDefault()
+    const formElement = event.currentTarget
     setError('')
     setSuccess('')
     setIsSubmitting(true)
 
-    const form = new FormData(event.currentTarget)
+    const form = new FormData(formElement)
     const budget = Number(form.get('budget') || 0)
 
     try {
@@ -26,14 +27,14 @@ function NovasObras({ session }) {
           name: form.get('name'),
           address: form.get('address'),
           stage: form.get('stage'),
-          progress: Number(form.get('progress') || 0),
+          progress: 0,
           deadline: form.get('deadline'),
           budgetCents: Math.round(budget * 100),
         },
       })
 
       setSuccess('Obra cadastrada com sucesso.')
-      event.currentTarget.reset()
+      formElement.reset()
     } catch (err) {
       setError(err.message)
     } finally {
@@ -76,10 +77,6 @@ function NovasObras({ session }) {
                 <option value="estrutura">Estrutura</option>
                 <option value="acabamento">Acabamento</option>
               </select>
-            </label>
-            <label>
-              Progresso inicial
-              <input name="progress" type="number" min="0" max="100" defaultValue="0" />
             </label>
             <label>
               Prazo

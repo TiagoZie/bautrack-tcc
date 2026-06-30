@@ -1,5 +1,6 @@
 const statusClass = {
   'Em andamento': 'active',
+  Pendente: 'active',
   Atrasada: 'late',
   Concluida: 'done',
 }

@@ -18,6 +18,7 @@ goalsRouter.get('/', requireUser, async (req, res, next) => {
       `
         SELECT
           daily_goals.id,
+          daily_goals.work_id,
           daily_goals.title,
           daily_goals.description,
           daily_goals.target_date,
