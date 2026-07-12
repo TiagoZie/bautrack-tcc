@@ -6,6 +6,7 @@ import AuthGate from './pages/AuthGate'
 import Dashboard from './pages/dashboard'
 import NovasObras from './pages/novas_obras'
 import WorkerApp from './pages/WorkerApp'
+import Equipe from './pages/Equipe'
 
 
 function App() {
@@ -15,41 +16,23 @@ function App() {
   async function handleUserLogin(credentials) {
     setAuthError('')
 
-    const data = await apiRequest('/auth/login', {
+    const data = await apiRequest(credentials.qrCode ? '/auth/mason-qr-login' : '/auth/login', {
       method: 'POST',
-      body: credentials,
+      body: credentials.qrCode ? { code: credentials.qrCode } : credentials,
     })
 
-    setSession({
-      type: 'user',
-      token: data.token,
-      user: data.user
-    })
+    setSession(data.user?.role === 'helper'
+      ? { type: 'worker', token: data.token, worker: { name: data.user.name, workName: 'Acesso da equipe', crewLabel: 'Ajudante' } }
+      : data.worker
+      ? { type: 'worker', token: data.token, worker: data.worker }
+      : { type: 'user', token: data.token, user: data.user })
   }
-
-
-  async function handleWorkerEntry(entry) {
-    setAuthError('')
-
-    const data = await apiRequest('/auth/worker-entry', {
-      method: 'POST',
-      body: entry,
-    })
-
-    setSession({
-      type: 'worker',
-      token: data.token,
-      worker: data.worker
-    })
-  }
-
 
   if (!session) {
     return (
       <AuthGate
         error={authError}
         onUserLogin={handleUserLogin}
-        onWorkerEntry={handleWorkerEntry}
         setError={setAuthError}
       />
     )
@@ -67,6 +50,7 @@ function App() {
     <Routes>
       <Route path="/" element={<Dashboard session={session} setSession={setSession} />} />
       <Route path="/obras" element={<NovasObras session={session} />} />
+      <Route path="/equipe" element={<Equipe session={session} />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )

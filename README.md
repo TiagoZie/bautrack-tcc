@@ -50,6 +50,7 @@ PORT=3333
 DATABASE_URL=postgres://postgres:postgres@localhost:5434/bautrack
 JWT_SECRET=change-me-in-production
 FRONTEND_ORIGIN=http://127.0.0.1:5174
+WHATSAPP_WEBHOOK_VERIFY_TOKEN=defina-um-token-seguro
 
 
 ## Criar tabelas e usuarios iniciais
@@ -100,3 +101,6 @@ Abra a URL que o Vite mostrar, normalmente:
 
 http://127.0.0.1:5173
 
+## WhatsApp
+
+O backend já recebe mensagens da API do WhatsApp Business em `GET` e `POST /whatsapp/webhook`. Defina `WHATSAPP_WEBHOOK_VERIFY_TOKEN` no `backend/.env` e configure a URL pública `https://seu-dominio/whatsapp/webhook` na Meta. As mensagens de texto recebidas ficam na tabela `whatsapp_messages`; não há envio automático configurado.

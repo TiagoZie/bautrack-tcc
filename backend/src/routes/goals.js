@@ -12,6 +12,11 @@ goalsRouter.get('/', requireUser, async (req, res, next) => {
     if (req.user.role === 'site_manager') {
       params.push(req.user.id)
       where = 'WHERE works.manager_id = $1'
+    } else if (req.user.role === 'mason') {
+      params.push(req.user.id)
+      where = 'WHERE EXISTS (SELECT 1 FROM work_masons WHERE work_masons.work_id = works.id AND work_masons.user_id = $1)'
+    } else if (req.user.role === 'helper') {
+      where = 'WHERE false'
     }
 
     const result = await query(
@@ -41,6 +46,9 @@ goalsRouter.get('/', requireUser, async (req, res, next) => {
 
 goalsRouter.post('/', requireUser, async (req, res, next) => {
   try {
+    if (['mason', 'helper'].includes(req.user.role)) {
+      return res.status(403).json({ error: 'Masons cannot create goals.' })
+    }
     const { workId, title, description, targetDate } = req.body
 
     if (!workId || !title) {
@@ -74,6 +82,9 @@ goalsRouter.post('/', requireUser, async (req, res, next) => {
 
 goalsRouter.patch('/:goalId/status', requireUser, async (req, res, next) => {
   try {
+    if (['mason', 'helper'].includes(req.user.role)) {
+      return res.status(403).json({ error: 'Masons cannot update goals.' })
+    }
     const { status } = req.body
     const allowedStatuses = ['pending', 'completed', 'delayed']
 

@@ -6,6 +6,8 @@ import { authRouter } from './routes/auth.js'
 import { goalsRouter } from './routes/goals.js'
 import { usersRouter } from './routes/users.js'
 import { worksRouter } from './routes/works.js'
+import { expensesRouter } from './routes/expenses.js'
+import { whatsappRouter } from './routes/whatsapp.js'
 
 const app = express()
 const port = Number(process.env.PORT || 3333)
@@ -29,8 +31,10 @@ app.get('/health', (_req, res) => {
 app.use('/auth', authRouter)
 app.use('/users', usersRouter)
 app.use('/works', worksRouter)
+app.use('/expenses', expensesRouter)
 app.use('/access-codes', accessCodesRouter)
 app.use('/goals', goalsRouter)
+app.use('/whatsapp', whatsappRouter)
 
 app.use((req, res) => {
   res.status(404).json({ error: `Route not found: ${req.method} ${req.path}` })

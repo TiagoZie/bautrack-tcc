@@ -5,7 +5,7 @@ function Sidebar() {
     return (
         <aside className="sidebar">
             <div className="brand">
-                <Link to="/dashboard" className="brand">
+                <Link to="/" className="brand">
                 <img src={logo} className="brand-logo" alt="Bautrack" />
                 </Link>
                 <div>
@@ -17,16 +17,8 @@ function Sidebar() {
             <nav className="nav-list" aria-label="Modulos do sistema">
                 <a href="#obras">Obras</a>
                 <a href="#metas">Metas</a>
-                <a href="#equipe">Equipe</a>
+                <Link to="/equipe">Equipe</Link>
             </nav>
-
-            <section className="pilot-box">
-                <span className="eyebrow">Piloto real</span>
-                <strong>semanas</strong>
-                <p>
-                    Coleta de metas, fotos, custos e clima para medir impacto operacional.
-                </p>
-            </section>
         </aside>
     );
 }

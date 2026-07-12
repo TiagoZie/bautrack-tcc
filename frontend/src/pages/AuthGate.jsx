@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import logo from '../assets/logo_maior.png'
 
-function AuthGate({ error, onUserLogin, onWorkerEntry, setError }) {
+function AuthGate({ error, onUserLogin, setError }) {
   const [mode, setMode] = useState('user')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -24,18 +24,13 @@ function AuthGate({ error, onUserLogin, onWorkerEntry, setError }) {
     }
   }
 
-  async function handleWorkerSubmit(event) {
+  async function handleMasonQrSubmit(event) {
     event.preventDefault()
     setIsSubmitting(true)
     setError('')
-
     const form = new FormData(event.currentTarget)
-
     try {
-      await onWorkerEntry({
-        code: form.get('code'),
-        workerName: form.get('workerName'),
-      })
+      await onUserLogin({ qrCode: form.get('code') })
     } catch (err) {
       setError(err.message)
     } finally {
@@ -62,12 +57,8 @@ function AuthGate({ error, onUserLogin, onWorkerEntry, setError }) {
           >
             Gestor
           </button>
-          <button
-            type="button"
-            className={mode === 'worker' ? 'is-active' : ''}
-            onClick={() => setMode('worker')}
-          >
-            Equipe
+          <button type="button" className={mode === 'masonQr' ? 'is-active' : ''} onClick={() => setMode('masonQr')}>
+            QR da equipe
           </button>
         </div>
 
@@ -88,18 +79,10 @@ function AuthGate({ error, onUserLogin, onWorkerEntry, setError }) {
             </button>
           </form>
         ) : (
-          <form className="auth-form" onSubmit={handleWorkerSubmit}>
-            <label>
-              Codigo
-              <input name="code" autoComplete="one-time-code" required />
-            </label>
-            <label>
-              Nome
-              <input name="workerName" autoComplete="name" required />
-            </label>
-            <button type="submit" className="primary-button" disabled={isSubmitting}>
-              Acessar obra
-            </button>
+          <form className="auth-form" onSubmit={handleMasonQrSubmit}>
+            <label>Código do QR<input name="code" autoComplete="one-time-code" required /></label>
+            <p className="helper-text">Acesso individual de pedreiros e ajudantes.</p>
+            <button type="submit" className="primary-button" disabled={isSubmitting}>Entrar com QR</button>
           </form>
         )}
       </section>

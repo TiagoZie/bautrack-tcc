@@ -19,7 +19,7 @@ authRouter.post('/login', async (req, res, next) => {
     )
 
     const user = result.rows[0]
-    const passwordMatches = user
+    const passwordMatches = user && !['mason', 'helper'].includes(user.role)
       ? await bcrypt.compare(password, user.password_hash)
       : false
 
@@ -96,6 +96,40 @@ authRouter.post('/worker-entry', async (req, res, next) => {
         workId: accessCode.rows[0].work_id,
         workName: accessCode.rows[0].work_name,
       },
+    })
+  } catch (error) {
+    return next(error)
+  }
+})
+
+// QR readers send the code text to this endpoint. Only registered pedreiros
+// have a code; helpers are intentionally not given system access.
+authRouter.post('/mason-qr-login', async (req, res, next) => {
+  try {
+    const { code } = req.body
+
+    if (!code) {
+      return res.status(400).json({ error: 'QR code is required.' })
+    }
+
+    const result = await query(
+      `SELECT users.id, users.name, users.email, users.role
+       FROM mason_qr_codes
+       JOIN users ON users.id = mason_qr_codes.user_id
+       WHERE mason_qr_codes.code = $1
+         AND mason_qr_codes.revoked_at IS NULL
+         AND users.role IN ('mason', 'helper')`,
+      [code.trim().toUpperCase()],
+    )
+    const user = result.rows[0]
+
+    if (!user) {
+      return res.status(401).json({ error: 'Invalid team QR code.' })
+    }
+
+    return res.json({
+      token: signUserToken(user),
+      user: { id: user.id, name: user.name, email: user.email, role: user.role },
     })
   } catch (error) {
     return next(error)

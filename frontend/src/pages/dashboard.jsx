@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import Metric from '../components/Metric'
 import Sidebar from '../components/sidebar'
 import StatusBadge from '../components/StatusBadge'
+import QrCode from '../components/QrCode'
 import { apiRequest } from '../services/api'
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24
@@ -50,7 +51,16 @@ const normalizeGoal = (goal) => ({
   createdAt: goal.created_at,
 })
 
-const normalizeWork = (work, goals) => {
+const normalizeExpense = (expense) => ({
+  id: expense.id,
+  workId: expense.work_id,
+  description: expense.description,
+  category: expense.category,
+  amount: Number(expense.amount_cents || 0) / 100,
+  spentAt: expense.spent_at,
+})
+
+const normalizeWork = (work, goals, expenses) => {
   const createdAt = work.created_at
   const deadline = work.deadline
   const workGoals = goals.filter((goal) => goal.workId === work.id)
@@ -88,6 +98,10 @@ const normalizeWork = (work, goals) => {
     stage: work.stage || 'Planejamento',
     deadline,
     budget: Number(work.budget_cents || 0) / 100,
+    masonCount: Number(work.field_masons_count || 0),
+    chiefMasonCount: Number(work.chief_mason_count || 0),
+    helpersCount: Number(work.helpers_count || 0),
+    expenses: expenses.filter((expense) => expense.workId === work.id),
     createdAt,
     progress: calculatedProgress,
     expectedProgress,
@@ -103,25 +117,26 @@ function Dashboard({ session, setSession }) {
   const navigate = useNavigate()
   const [apiWorks, setApiWorks] = useState([])
   const [goals, setGoals] = useState([])
-  const [accessCodes, setAccessCodes] = useState([])
+  const [expenses, setExpenses] = useState([])
+  const [teamMembers, setTeamMembers] = useState([])
   const [activeWorkId, setActiveWorkId] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
   const [goalError, setGoalError] = useState('')
-  const [codeError, setCodeError] = useState('')
+  const canManage = session.user.role !== 'mason'
 
   const loadProtectedData = useCallback(async () => {
     try {
-      const [worksResponse, goalsResponse, codesResponse] = await Promise.all([
+      const [worksResponse, goalsResponse, expensesResponse] = await Promise.all([
         apiRequest('/works', { token: session.token }),
         apiRequest('/goals', { token: session.token }),
-        apiRequest('/access-codes', { token: session.token }),
+        apiRequest('/expenses', { token: session.token }).catch(() => ({ expenses: [] })),
       ])
 
       const nextWorks = worksResponse.works || []
       setApiWorks(nextWorks)
       setGoals((goalsResponse.goals || []).map(normalizeGoal))
-      setAccessCodes(codesResponse.accessCodes || [])
+      setExpenses((expensesResponse.expenses || []).map(normalizeExpense))
       setActiveWorkId((current) =>
         nextWorks.some((work) => work.id === current) ? current : nextWorks[0]?.id || '',
       )
@@ -139,10 +154,10 @@ function Dashboard({ session, setSession }) {
 
     async function loadInitialData() {
       try {
-        const [worksResponse, goalsResponse, codesResponse] = await Promise.all([
+        const [worksResponse, goalsResponse, expensesResponse] = await Promise.all([
           apiRequest('/works', { token: session.token }),
           apiRequest('/goals', { token: session.token }),
-          apiRequest('/access-codes', { token: session.token }),
+          apiRequest('/expenses', { token: session.token }).catch(() => ({ expenses: [] })),
         ])
 
         if (!isMounted) return
@@ -150,7 +165,7 @@ function Dashboard({ session, setSession }) {
         const nextWorks = worksResponse.works || []
         setApiWorks(nextWorks)
         setGoals((goalsResponse.goals || []).map(normalizeGoal))
-        setAccessCodes(codesResponse.accessCodes || [])
+        setExpenses((expensesResponse.expenses || []).map(normalizeExpense))
         setActiveWorkId((current) =>
           nextWorks.some((work) => work.id === current) ? current : nextWorks[0]?.id || '',
         )
@@ -170,14 +185,24 @@ function Dashboard({ session, setSession }) {
     return () => {
       isMounted = false
     }
-  }, [session.token])
+  }, [session.token, canManage])
 
   const visibleWorks = useMemo(
-    () => apiWorks.map((work) => normalizeWork(work, goals)),
-    [apiWorks, goals],
+    () => apiWorks.map((work) => normalizeWork(work, goals, expenses)),
+    [apiWorks, goals, expenses],
   )
   const activeWork = visibleWorks.find((work) => work.id === activeWorkId) || visibleWorks[0]
+  const currentWorkId = activeWork?.id
   const workGoals = activeWork ? goals.filter((goal) => goal.workId === activeWork.id) : []
+
+  useEffect(() => {
+    if (!currentWorkId || !canManage) return undefined
+    let mounted = true
+    apiRequest(`/works/${currentWorkId}/team`, { token: session.token })
+      .then((data) => { if (mounted) setTeamMembers(data.members || []) })
+      .catch(() => { if (mounted) setTeamMembers([]) })
+    return () => { mounted = false }
+  }, [currentWorkId, canManage, session.token])
 
   const totals = useMemo(() => {
     const budget = visibleWorks.reduce((sum, work) => sum + work.budget, 0)
@@ -233,31 +258,32 @@ function Dashboard({ session, setSession }) {
     }
   }
 
-  async function handleCreateAccessCode(event) {
+  async function handleCreateExpense(event) {
     event.preventDefault()
     const formElement = event.currentTarget
-    setCodeError('')
-
-    if (!activeWork) return
-
     const form = new FormData(formElement)
-
+    setGoalError('')
     try {
-      const data = await apiRequest('/access-codes', {
-        method: 'POST',
-        token: session.token,
+      await apiRequest('/expenses', {
+        method: 'POST', token: session.token,
         body: {
           workId: activeWork.id,
-          crewLabel: form.get('crewLabel'),
-          expiresInHours: Number(form.get('expiresInHours')),
+          description: form.get('description'), category: form.get('category'),
+          amountCents: Math.round(Number(form.get('amount') || 0) * 100), spentAt: form.get('spentAt'),
         },
       })
-
-      setAccessCodes((current) => [data.accessCode, ...current])
       formElement.reset()
-    } catch (err) {
-      setCodeError(err.message)
-    }
+      await loadProtectedData()
+    } catch (err) { setGoalError(err.message) }
+  }
+
+  async function handleDeleteWork() {
+    if (!activeWork || !window.confirm(`Excluir a obra “${activeWork.name}”? Todos os gastos, metas e vínculos serão apagados.`)) return
+    setError('')
+    try {
+      await apiRequest(`/works/${activeWork.id}`, { method: 'DELETE', token: session.token })
+      await loadProtectedData()
+    } catch (err) { setError(err.message) }
   }
 
   return (
@@ -274,12 +300,12 @@ function Dashboard({ session, setSession }) {
             </p>
           </div>
           <div className="topbar-actions">
-            <a className="primary-button button-link" href="#metas">
+            {canManage ? <a className="primary-button button-link" href="#metas">
               Nova meta diaria
-            </a>
-            <button type="button" className="icon-button" onClick={() => navigate('/obras')}>
+            </a> : null}
+            {session.user.role === 'admin' ? <button type="button" className="icon-button" onClick={() => navigate('/obras')}>
               Adicionar obra
-            </button>
+            </button> : null}
             <button type="button" className="secondary-button" onClick={() => setSession(null)}>
               Sair
             </button>
@@ -328,6 +354,7 @@ function Dashboard({ session, setSession }) {
                     ))}
                   </select>
                 </label>
+                {session.user.role === 'admin' ? <button type="button" className="danger-button" onClick={handleDeleteWork}>Excluir obra</button> : null}
               </div>
 
               <div className="work-detail">
@@ -369,7 +396,38 @@ function Dashboard({ session, setSession }) {
                   <span>Orcamento</span>
                   <strong>{formatCurrency(activeWork.budget)}</strong>
                 </div>
+                <div>
+                  <span>Equipe</span>
+                  <strong>{activeWork.masonCount} pedreiros · {activeWork.helpersCount} ajudantes</strong>
+                  {activeWork.chiefMasonCount ? <small>{activeWork.chiefMasonCount} chefe(s) com QR</small> : null}
+                </div>
               </div>
+
+              <section className="budget-section" aria-label="Orçamento e gastos">
+                <div className="panel-heading">
+                  <div><span className="eyebrow">Financeiro da obra</span><h2>Orçamento e gastos</h2></div>
+                </div>
+                <div className="budget-summary">
+                  <div><span>Orçamento</span><strong>{formatCurrency(activeWork.budget)}</strong></div>
+                  <div><span>Gastos registrados</span><strong>{formatCurrency(activeWork.expenses.reduce((sum, expense) => sum + expense.amount, 0))}</strong></div>
+                  <div><span>Saldo disponível</span><strong>{formatCurrency(activeWork.budget - activeWork.expenses.reduce((sum, expense) => sum + expense.amount, 0))}</strong></div>
+                </div>
+                <div className="expense-list">
+                  {activeWork.expenses.length ? activeWork.expenses.map((expense) => <div className="expense-row" key={expense.id}><div><strong>{expense.description}</strong><span>{expense.category.replaceAll('_', ' ')} · {formatDate(expense.spentAt)}</span></div><strong>{formatCurrency(expense.amount)}</strong></div>) : <p className="empty-state">Nenhum gasto registrado.</p>}
+                </div>
+                {canManage ? <form className="expense-form" onSubmit={handleCreateExpense}>
+                  <input name="description" placeholder="Novo gasto" required />
+                  <select name="category" defaultValue="material"><option value="material">Material</option><option value="mao_de_obra">Mão de obra</option><option value="equipamento">Equipamento</option><option value="outros">Outros</option></select>
+                  <input name="amount" type="number" min="0" step="0.01" placeholder="Valor" required />
+                  <input name="spentAt" type="date" />
+                  <button type="submit" className="secondary-button">Registrar gasto</button>
+                </form> : null}
+              </section>
+
+              {canManage ? <section className="budget-section" aria-label="Acessos da equipe">
+                <div className="panel-heading"><div><span className="eyebrow">Equipe</span><h2>QR dos pedreiros</h2></div></div>
+                {teamMembers.length ? <div className="team-qr-list">{teamMembers.map((member) => <article className="team-qr-card" key={member.id}><div><strong>{member.name}</strong><span>{member.role === 'mason' ? 'Pedreiro' : 'Ajudante'}</span></div>{member.qr_access_code ? <><QrCode value={member.qr_access_code} label={`QR de ${member.name}`} /><code>{member.qr_access_code}</code></> : <span>Sem QR ativo</span>}</article>)}</div> : <p className="empty-state">Nenhum pedreiro vinculado a esta obra.</p>}
+              </section> : null}
             </section>
 
             <section className="panel" id="metas">
@@ -380,7 +438,7 @@ function Dashboard({ session, setSession }) {
                 </div>
               </div>
 
-              <form className="code-form" onSubmit={handleCreateGoal}>
+              {canManage ? <form className="code-form" onSubmit={handleCreateGoal}>
                 <label>
                   Meta
                   <input name="title" placeholder="Ex: Finalizar concretagem do bloco A" required />
@@ -397,7 +455,7 @@ function Dashboard({ session, setSession }) {
                   Adicionar meta
                 </button>
                 {goalError ? <p className="form-error">{goalError}</p> : null}
-              </form>
+              </form> : <p className="helper-text">Metas atribuídas à sua obra.</p>}
 
               <div className="goal-list">
                 {workGoals.length ? (
@@ -412,20 +470,20 @@ function Dashboard({ session, setSession }) {
                       </div>
                       <div className="goal-actions">
                         <StatusBadge label={statusLabels[goal.status] || goal.status} />
-                        <button
+                        {canManage ? <button
                           type="button"
                           className="secondary-button"
                           onClick={() => handleUpdateGoalStatus(goal.id, 'completed')}
                         >
                           Concluida
-                        </button>
-                        <button
+                        </button> : null}
+                        {canManage ? <button
                           type="button"
                           className="secondary-button"
                           onClick={() => handleUpdateGoalStatus(goal.id, 'delayed')}
                         >
                           Atrasada
-                        </button>
+                        </button> : null}
                       </div>
                     </article>
                   ))
@@ -435,45 +493,6 @@ function Dashboard({ session, setSession }) {
               </div>
             </section>
 
-            <section className="panel" id="equipe">
-              <div className="panel-heading">
-                <div>
-                  <span className="eyebrow">Acesso sem login</span>
-                  <h2>Codigo da equipe</h2>
-                </div>
-              </div>
-              <form className="code-form" onSubmit={handleCreateAccessCode}>
-                <label>
-                  Equipe
-                  <input name="crewLabel" placeholder="Equipe Alfa" required />
-                </label>
-                <label>
-                  Validade
-                  <select name="expiresInHours" defaultValue="24">
-                    <option value="8">8 horas</option>
-                    <option value="24">24 horas</option>
-                    <option value="72">3 dias</option>
-                  </select>
-                </label>
-                <button type="submit" className="primary-button full-width">
-                  Criar codigo
-                </button>
-                {codeError ? <p className="form-error">{codeError}</p> : null}
-              </form>
-              <div className="access-code-list">
-                {accessCodes.slice(0, 3).map((item) => (
-                  <div key={item.id} className="access-code-card">
-                    <div className="qr-preview" aria-label={`QR visual para ${item.code}`}>
-                      {item.code}
-                    </div>
-                    <div>
-                      <strong>{item.code}</strong>
-                      <span>{item.crew_label} · {item.work_name || activeWork.name}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
           </section>
         ) : null}
       </section>

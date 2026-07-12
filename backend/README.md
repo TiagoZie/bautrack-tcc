@@ -28,5 +28,13 @@ http://127.0.0.1:8080
 - Admin: `admin@bautrack.local` / `admin123`
 - Chefe de obras: `chefe@bautrack.local` / `obra123`
 
+## Equipe da obra
 
+- Na tela **Obras e acessos**, crie uma conta de **Diretor da obra** e atribua-a à obra no cadastro.
+- Em **Contas da obra**, marque **É integrante da equipe** para criar um acesso por QR, sem e-mail ou senha.
+- Marque **É pedreiro** para dar ao integrante a visão da obra vinculada; deixe desmarcado para um ajudante com acesso básico.
+- O cálculo de mão de obra é lançado automaticamente em **Orçamento e gastos** ao salvar a obra. Outros gastos também são registrados nesse mesmo painel.
 
+## Receber mensagens do WhatsApp
+
+O backend já expõe `GET` e `POST /whatsapp/webhook`, compatíveis com a verificação do webhook da Meta. Defina `WHATSAPP_WEBHOOK_VERIFY_TOKEN` no `backend/.env` e cadastre a URL pública `https://seu-dominio/whatsapp/webhook` no app do WhatsApp Business. As mensagens de texto recebidas são gravadas na tabela `whatsapp_messages`; o projeto ainda não envia respostas automáticas.

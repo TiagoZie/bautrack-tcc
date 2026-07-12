@@ -101,6 +101,49 @@ select:focus {
   max-width: 640px;
 }
 
+.page-tabs {
+  justify-content: flex-start;
+  margin: 0 0 18px;
+}
+
+.crew-fieldset {
+  display: grid;
+  gap: 12px;
+  margin: 6px 0;
+  padding: 16px;
+  border: 1px solid #dce4df;
+  border-radius: 8px;
+}
+
+.crew-fieldset legend { padding: 0 6px; color: #40534d; font-weight: 800; }
+.crew-checkboxes, .labor-inputs { display: grid; gap: 10px; }
+.check-label { display: flex !important; align-items: center; gap: 8px; }
+.check-label input { width: auto; min-height: auto; }
+.labor-inputs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.labor-total { display: grid; gap: 5px; padding: 12px; border-radius: 8px; background: #e7f5dc; color: #276749; }
+.inline-create { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.mason-qr { display: grid; gap: 6px; padding: 14px; border: 2px dashed #276749; border-radius: 8px; background: #f5fbf0; color: #276749; }
+.mason-qr strong { font-size: 22px; letter-spacing: .12em; }
+.qr-image { width: 180px; height: 180px; image-rendering: pixelated; background: #fff; padding: 8px; }
+.budget-section { margin-top: 24px; padding-top: 20px; border-top: 1px solid #dce4df; }
+.budget-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.budget-summary div { padding: 12px; border-radius: 8px; background: #f4f7f5; }
+.budget-summary span, .expense-row span { display: block; color: #64756f; font-size: 13px; }
+.budget-summary strong { display: block; margin-top: 5px; font-size: 18px; }
+.expense-list { display: grid; gap: 8px; margin-bottom: 12px; }
+.expense-row { padding: 10px 0; border-bottom: 1px solid #edf1ee; }
+.expense-form { display: grid; grid-template-columns: minmax(160px, 1fr) 140px 120px 150px auto; gap: 8px; align-items: end; }
+.team-qr-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.team-qr-card { display: grid; gap: 8px; padding: 12px; border: 1px solid #dce4df; border-radius: 8px; }
+.team-qr-card span, .team-qr-card code { color: #64756f; font-size: 13px; }
+.team-qr-card .qr-image { width: 140px; height: 140px; }
+.danger-button { min-height: 38px; border: 1px solid #f0b8b2; border-radius: 8px; padding: 0 12px; color: #b42318; background: #fff6f5; font: inherit; font-size: 14px; font-weight: 750; cursor: pointer; }
+.people-panel { margin-top: 18px; }
+.people-list { display: grid; gap: 8px; }
+.person-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid #edf1ee; }
+.person-row strong, .person-row span { display: block; }
+.person-row span { color: #64756f; font-size: 13px; }
+
 .worker-panel h1 {
   margin: 4px 0 6px;
 }
@@ -639,7 +682,11 @@ button:focus-visible {
   .metric-grid,
   .data-table,
   .weather-grid,
-  .nav-list {
+  .nav-list,
+  .labor-inputs,
+  .budget-summary,
+  .expense-form,
+  .inline-create {
     grid-template-columns: 1fr;
   }
 }

@@ -6,6 +6,11 @@ EXCEPTION
   WHEN duplicate_object THEN null;
 END $$;
 
+-- Kept as a separate migration-safe statement so existing databases gain the
+-- new role when `npm run db:setup` is run again.
+ALTER TYPE user_role ADD VALUE IF NOT EXISTS 'mason';
+ALTER TYPE user_role ADD VALUE IF NOT EXISTS 'helper';
+
 CREATE TABLE IF NOT EXISTS users (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   name TEXT NOT NULL,
@@ -24,6 +29,32 @@ CREATE TABLE IF NOT EXISTS works (
   progress INTEGER NOT NULL DEFAULT 0 CHECK (progress >= 0 AND progress <= 100),
   deadline DATE,
   budget_cents INTEGER NOT NULL DEFAULT 0,
+  helpers_count INTEGER NOT NULL DEFAULT 0 CHECK (helpers_count >= 0),
+  field_masons_count INTEGER NOT NULL DEFAULT 0 CHECK (field_masons_count >= 0),
+  mason_monthly_salary_cents INTEGER NOT NULL DEFAULT 500000 CHECK (mason_monthly_salary_cents >= 0),
+  helper_monthly_salary_cents INTEGER NOT NULL DEFAULT 160000 CHECK (helper_monthly_salary_cents >= 0),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- ALTERs make the new fields available on databases created before this feature.
+ALTER TABLE works ADD COLUMN IF NOT EXISTS helpers_count INTEGER NOT NULL DEFAULT 0 CHECK (helpers_count >= 0);
+ALTER TABLE works ADD COLUMN IF NOT EXISTS field_masons_count INTEGER NOT NULL DEFAULT 0 CHECK (field_masons_count >= 0);
+ALTER TABLE works ADD COLUMN IF NOT EXISTS mason_monthly_salary_cents INTEGER NOT NULL DEFAULT 500000 CHECK (mason_monthly_salary_cents >= 0);
+ALTER TABLE works ADD COLUMN IF NOT EXISTS helper_monthly_salary_cents INTEGER NOT NULL DEFAULT 160000 CHECK (helper_monthly_salary_cents >= 0);
+
+CREATE TABLE IF NOT EXISTS work_masons (
+  work_id UUID NOT NULL REFERENCES works(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (work_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS mason_qr_codes (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  code TEXT UNIQUE NOT NULL,
+  user_id UUID NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  revoked_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -77,6 +108,19 @@ CREATE TABLE IF NOT EXISTS expenses (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Mensagens recebidas pelo webhook do WhatsApp. Nenhum envio é feito sem que
+-- as credenciais do provedor sejam configuradas no ambiente.
+CREATE TABLE IF NOT EXISTS whatsapp_messages (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  provider_message_id TEXT UNIQUE,
+  phone_number TEXT,
+  contact_name TEXT,
+  message_type TEXT NOT NULL DEFAULT 'unknown',
+  body TEXT,
+  received_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  raw_payload JSONB NOT NULL DEFAULT '{}'::jsonb
+);
+
 CREATE TABLE IF NOT EXISTS weather_observations (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   work_id UUID NOT NULL REFERENCES works(id) ON DELETE CASCADE,
@@ -99,4 +143,7 @@ CREATE TABLE IF NOT EXISTS material_price_checks (
 
 CREATE INDEX IF NOT EXISTS crew_access_codes_code_idx ON crew_access_codes(code);
 CREATE INDEX IF NOT EXISTS works_manager_id_idx ON works(manager_id);
+CREATE INDEX IF NOT EXISTS work_masons_user_id_idx ON work_masons(user_id);
 CREATE INDEX IF NOT EXISTS daily_goals_work_id_idx ON daily_goals(work_id);
+CREATE INDEX IF NOT EXISTS expenses_work_id_idx ON expenses(work_id);
+CREATE INDEX IF NOT EXISTS whatsapp_messages_phone_number_idx ON whatsapp_messages(phone_number);
