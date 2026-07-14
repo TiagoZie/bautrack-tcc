@@ -1,6 +1,7 @@
 import 'dotenv/config'
 import cors from 'cors'
 import express from 'express'
+import helmet from 'helmet'
 import { accessCodesRouter } from './routes/accessCodes.js'
 import { authRouter } from './routes/auth.js'
 import { goalsRouter } from './routes/goals.js'
@@ -9,21 +10,31 @@ import { worksRouter } from './routes/works.js'
 import { expensesRouter } from './routes/expenses.js'
 import { whatsappRouter } from './routes/whatsapp.js'
 import { weatherRouter } from './routes/weather.js'
+import { apiLimiter } from './lib/rateLimit.js'
 
 const app = express()
 const port = Number(process.env.PORT || 3333)
 const frontendOrigin = process.env.FRONTEND_ORIGIN
 
+if (!process.env.DATABASE_URL || !frontendOrigin) {
+  throw new Error('DATABASE_URL and FRONTEND_ORIGIN environment variables are required.')
+}
+
 console.log("CORS liberado para:", frontendOrigin)
 
+// Enable only when the deployment sits behind one trusted reverse proxy.
+if (process.env.TRUST_PROXY === '1') {
+  app.set('trust proxy', 1)
+}
+
 app.use(
-  cors({
-    origin: frontendOrigin,
-    credentials: true,
-  }),
+  cors({ origin: frontendOrigin }),
 )
 
+app.disable('x-powered-by')
+app.use(helmet())
 app.use(express.json({ limit: '2mb', verify: (req, _res, buffer) => { req.rawBody = buffer } }))
+app.use(apiLimiter)
 
 app.get('/health', (_req, res) => {
   res.json({ ok: true, service: 'bautrack-api' })
@@ -44,7 +55,11 @@ app.use((req, res) => {
 
 app.use((error, _req, res, _next) => {
   console.error(error)
-  res.status(error.status || 500).json({ error: error.message || 'Internal server error.' })
+  const status = error.status || 500
+  const message = status >= 500 && process.env.NODE_ENV === 'production'
+    ? 'Internal server error.'
+    : error.message || 'Internal server error.'
+  res.status(status).json({ error: message })
 })
 
 app.listen(port, () => {

@@ -1,6 +1,8 @@
 import jwt from 'jsonwebtoken'
+import { query } from '../db/pool.js'
 
-const jwtSecret = process.env.JWT_SECRET 
+const jwtSecret = process.env.JWT_SECRET
+const jwtOptions = { issuer: 'bautrack-api', audience: 'bautrack-client' }
 
 if (!jwtSecret) {
   throw new Error('JWT_SECRET environment variable is required.')
@@ -14,7 +16,7 @@ export function signUserToken(user) {
       type: 'user',
     },
     jwtSecret,
-    { expiresIn: '8h' },
+    { ...jwtOptions, expiresIn: '8h' },
   )
 }
 
@@ -26,11 +28,11 @@ export function signWorkerToken(session) {
       type: 'worker',
     },
     jwtSecret,
-    { expiresIn: '12h' },
+    { ...jwtOptions, expiresIn: '12h' },
   )
 }
 
-export function requireUser(req, res, next) {
+export async function requireUser(req, res, next) {
   const token = getBearerToken(req)
 
   if (!token) {
@@ -38,23 +40,27 @@ export function requireUser(req, res, next) {
   }
 
   try {
-    const payload = jwt.verify(token, jwtSecret)
+    const payload = jwt.verify(token, jwtSecret, jwtOptions)
 
     if (payload.type !== 'user') {
       return res.status(403).json({ error: 'User token required.' })
     }
 
-    req.user = {
-      id: payload.sub,
-      role: payload.role,
+    const result = await query('SELECT id, role FROM users WHERE id = $1', [payload.sub])
+    const user = result.rows[0]
+
+    if (!user) {
+      return res.status(401).json({ error: 'User session is no longer valid.' })
     }
+
+    req.user = user
     return next()
   } catch {
     return res.status(401).json({ error: 'Invalid or expired token.' })
   }
 }
 
-export function requireWorker(req, res, next) {
+export async function requireWorker(req, res, next) {
   const token = getBearerToken(req)
 
   if (!token) {
@@ -62,16 +68,28 @@ export function requireWorker(req, res, next) {
   }
 
   try {
-    const payload = jwt.verify(token, jwtSecret)
+    const payload = jwt.verify(token, jwtSecret, jwtOptions)
 
     if (payload.type !== 'worker') {
       return res.status(403).json({ error: 'Worker token required.' })
     }
 
-    req.worker = {
-      id: payload.sub,
-      workId: payload.workId,
+    const result = await query(
+      `SELECT worker_sessions.id, crew_access_codes.work_id
+       FROM worker_sessions
+       JOIN crew_access_codes ON crew_access_codes.id = worker_sessions.access_code_id
+       WHERE worker_sessions.id = $1
+         AND crew_access_codes.work_id = $2
+         AND crew_access_codes.revoked_at IS NULL
+         AND crew_access_codes.expires_at > now()`,
+      [payload.sub, payload.workId],
+    )
+
+    if (!result.rows[0]) {
+      return res.status(401).json({ error: 'Worker session is no longer valid.' })
     }
+
+    req.worker = { id: result.rows[0].id, workId: result.rows[0].work_id }
     return next()
   } catch {
     return res.status(401).json({ error: 'Invalid or expired token.' })

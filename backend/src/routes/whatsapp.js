@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 import { Router } from 'express'
 import { query } from '../db/pool.js'
 import { requireRole, requireUser } from '../lib/auth.js'
+import { webhookLimiter, whatsappSendLimiter } from '../lib/rateLimit.js'
 
 export const whatsappRouter = Router()
 
@@ -14,7 +15,7 @@ function configured() {
 
 function assertSignature(req) {
   const secret = process.env.WHATSAPP_APP_SECRET
-  if (!secret) return true // útil no ambiente de teste; configure em produção.
+  if (!secret) return process.env.NODE_ENV !== 'production'
   const header = req.get('x-hub-signature-256') || ''
   const expected = `sha256=${createHmac('sha256', secret).update(req.rawBody || '').digest('hex')}`
   return header.length === expected.length && timingSafeEqual(Buffer.from(header), Buffer.from(expected))
@@ -41,7 +42,7 @@ whatsappRouter.get('/webhook', (req, res) => {
   return res.sendStatus(403)
 })
 
-whatsappRouter.post('/webhook', async (req, res, next) => {
+whatsappRouter.post('/webhook', webhookLimiter, async (req, res, next) => {
   try {
     if (!assertSignature(req)) return res.sendStatus(401)
     const changes = req.body?.entry?.flatMap((entry) => entry.changes || []) || []
@@ -73,7 +74,7 @@ whatsappRouter.get('/media/:mediaId', requireUser, requireRole('admin', 'site_ma
   } catch (error) { return next(error) }
 })
 
-whatsappRouter.post('/goals/:goalId/send', requireUser, requireRole('admin', 'site_manager'), async (req, res, next) => {
+whatsappRouter.post('/goals/:goalId/send', requireUser, requireRole('admin', 'site_manager'), whatsappSendLimiter, async (req, res, next) => {
   try {
     const { to } = req.body
     if (!to) return res.status(400).json({ error: 'Informe o número WhatsApp do destinatário, com DDI e somente dígitos.' })

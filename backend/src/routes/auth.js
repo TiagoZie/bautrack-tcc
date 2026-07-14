@@ -2,10 +2,11 @@ import bcrypt from 'bcryptjs'
 import { Router } from 'express'
 import { query } from '../db/pool.js'
 import { signUserToken, signWorkerToken } from '../lib/auth.js'
+import { authenticationLimiter } from '../lib/rateLimit.js'
 
 export const authRouter = Router()
 
-authRouter.post('/login', async (req, res, next) => {
+authRouter.post('/login', authenticationLimiter, async (req, res, next) => {
   try {
     const { email, password } = req.body
 
@@ -41,7 +42,7 @@ authRouter.post('/login', async (req, res, next) => {
   }
 })
 
-authRouter.post('/worker-entry', async (req, res, next) => {
+authRouter.post('/worker-entry', authenticationLimiter, async (req, res, next) => {
   try {
     const { code, workerName } = req.body
 
@@ -104,7 +105,7 @@ authRouter.post('/worker-entry', async (req, res, next) => {
 
 // QR readers send the code text to this endpoint. Only registered pedreiros
 // have a code; helpers are intentionally not given system access.
-authRouter.post('/mason-qr-login', async (req, res, next) => {
+authRouter.post('/mason-qr-login', authenticationLimiter, async (req, res, next) => {
   try {
     const { code } = req.body
 
