@@ -342,6 +342,13 @@ select:focus {
   padding-bottom: 16px;
 }
 
+.work-risks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .work-detail p {
   margin: 6px 0 0;
   color: #667872;
@@ -463,6 +470,17 @@ button:disabled {
   padding: 6px 10px;
   font-size: 12px;
   font-weight: 800;
+}
+
+.weather-risk {
+  white-space: nowrap;
+}
+
+.weather-risk-detail {
+  margin-top: 5px;
+  color: #5e746c;
+  font-size: 12px;
+  line-height: 1.35;
 }
 
 .baixo,

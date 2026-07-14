@@ -7,12 +7,18 @@ import QrCode from '../components/QrCode'
 import { apiRequest } from '../services/api'
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24
+const todayIso = () => {
+  const now = new Date()
+  return new Date(now - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10)
+}
 
 const statusLabels = {
   pending: 'Pendente',
   completed: 'Concluida',
   delayed: 'Atrasada',
 }
+
+const weatherLabels = { 0: 'Céu limpo', 1: 'Predominantemente limpo', 2: 'Parcialmente nublado', 3: 'Nublado', 45: 'Neblina', 48: 'Neblina', 51: 'Garoa', 53: 'Garoa', 55: 'Garoa', 61: 'Chuva', 63: 'Chuva', 65: 'Chuva forte', 80: 'Pancadas de chuva', 81: 'Pancadas de chuva', 82: 'Pancadas fortes', 95: 'Trovoadas' }
 
 const formatCurrency = (value) =>
   new Intl.NumberFormat('pt-BR', {
@@ -94,6 +100,7 @@ const normalizeWork = (work, goals, expenses) => {
     id: work.id,
     name: work.name,
     address: work.address,
+    city: work.city,
     manager: work.manager_name || 'Sem responsavel',
     stage: work.stage || 'Planejamento',
     deadline,
@@ -119,6 +126,7 @@ function Dashboard({ session, setSession }) {
   const [goals, setGoals] = useState([])
   const [expenses, setExpenses] = useState([])
   const [teamMembers, setTeamMembers] = useState([])
+  const [weather, setWeather] = useState(null)
   const [activeWorkId, setActiveWorkId] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
@@ -193,6 +201,8 @@ function Dashboard({ session, setSession }) {
   )
   const activeWork = visibleWorks.find((work) => work.id === activeWorkId) || visibleWorks[0]
   const currentWorkId = activeWork?.id
+  const currentWorkCity = activeWork?.city
+  const isWeatherForCurrentWork = weather?.city === currentWorkCity
   const workGoals = activeWork ? goals.filter((goal) => goal.workId === activeWork.id) : []
 
   useEffect(() => {
@@ -203,6 +213,15 @@ function Dashboard({ session, setSession }) {
       .catch(() => { if (mounted) setTeamMembers([]) })
     return () => { mounted = false }
   }, [currentWorkId, canManage, session.token])
+
+  useEffect(() => {
+    if (!currentWorkCity) return undefined
+    let mounted = true
+    apiRequest(`/weather?city=${encodeURIComponent(currentWorkCity)}`, { token: session.token })
+      .then((data) => { if (mounted) setWeather({ ...data.weather, city: data.city, risk: data.risk }) })
+      .catch(() => { if (mounted) setWeather(null) })
+    return () => { mounted = false }
+  }, [currentWorkCity, session.token])
 
   const totals = useMemo(() => {
     const budget = visibleWorks.reduce((sum, work) => sum + work.budget, 0)
@@ -364,8 +383,13 @@ function Dashboard({ session, setSession }) {
                     {activeWork.stage} · gestao de {activeWork.manager}
                   </p>
                 </div>
-                <div className={`risk-pill ${activeWork.delayRisk}`}>
-                  Risco {activeWork.delayRisk}
+                <div className="work-risks">
+                  <div className={`risk-pill ${activeWork.delayRisk}`}>
+                    Prazo {activeWork.delayRisk}
+                  </div>
+                  {isWeatherForCurrentWork && weather?.risk ? <div className={`risk-pill weather-risk ${weather.risk.level}`} title={weather.risk.summary}>
+                    Clima {weather.risk.level} · {weather.risk.score}
+                  </div> : null}
                 </div>
               </div>
 
@@ -381,6 +405,12 @@ function Dashboard({ session, setSession }) {
                 <div>
                   <span>Prazo previsto</span>
                   <strong>{formatDate(activeWork.deadline)}</strong>
+                </div>
+                <div>
+                  <span>Cidade e clima</span>
+                  <strong>{activeWork.city || 'Não informada'}</strong>
+                  {isWeatherForCurrentWork && weather?.current ? <small>{Math.round(weather.current.temperature_2m)}°C · {weatherLabels[weather.current.weather_code] || 'Condição atual'} · vento {Math.round(weather.current.wind_speed_10m)} km/h</small> : <small>Clima será carregado pela Open‑Meteo</small>}
+                  {isWeatherForCurrentWork && weather?.risk ? <small className="weather-risk-detail">Risco climático: {weather.risk.summary}</small> : null}
                 </div>
                 <div>
                   <span>Avanco esperado hoje</span>
@@ -419,7 +449,7 @@ function Dashboard({ session, setSession }) {
                   <input name="description" placeholder="Novo gasto" required />
                   <select name="category" defaultValue="material"><option value="material">Material</option><option value="mao_de_obra">Mão de obra</option><option value="equipamento">Equipamento</option><option value="outros">Outros</option></select>
                   <input name="amount" type="number" min="0" step="0.01" placeholder="Valor" required />
-                  <input name="spentAt" type="date" />
+                  <input name="spentAt" type="date" min={todayIso()} defaultValue={todayIso()} />
                   <button type="submit" className="secondary-button">Registrar gasto</button>
                 </form> : null}
               </section>
@@ -449,7 +479,7 @@ function Dashboard({ session, setSession }) {
                 </label>
                 <label>
                   Data alvo
-                  <input name="targetDate" type="date" required />
+                  <input name="targetDate" type="date" min={todayIso()} defaultValue={todayIso()} required />
                 </label>
                 <button type="submit" className="primary-button full-width">
                   Adicionar meta

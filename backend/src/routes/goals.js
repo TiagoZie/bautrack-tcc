@@ -54,6 +54,9 @@ goalsRouter.post('/', requireUser, async (req, res, next) => {
     if (!workId || !title) {
       return res.status(400).json({ error: 'Work id and title are required.' })
     }
+    if (targetDate && targetDate < new Date().toISOString().slice(0, 10)) {
+      return res.status(400).json({ error: 'A data da meta não pode estar no passado.' })
+    }
 
     const work = await query('SELECT manager_id FROM works WHERE id = $1', [workId])
 

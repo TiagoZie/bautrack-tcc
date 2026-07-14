@@ -8,6 +8,7 @@ import { usersRouter } from './routes/users.js'
 import { worksRouter } from './routes/works.js'
 import { expensesRouter } from './routes/expenses.js'
 import { whatsappRouter } from './routes/whatsapp.js'
+import { weatherRouter } from './routes/weather.js'
 
 const app = express()
 const port = Number(process.env.PORT || 3333)
@@ -22,7 +23,7 @@ app.use(
   }),
 )
 
-app.use(express.json({ limit: '2mb' }))
+app.use(express.json({ limit: '2mb', verify: (req, _res, buffer) => { req.rawBody = buffer } }))
 
 app.get('/health', (_req, res) => {
   res.json({ ok: true, service: 'bautrack-api' })
@@ -35,6 +36,7 @@ app.use('/expenses', expensesRouter)
 app.use('/access-codes', accessCodesRouter)
 app.use('/goals', goalsRouter)
 app.use('/whatsapp', whatsappRouter)
+app.use('/weather', weatherRouter)
 
 app.use((req, res) => {
   res.status(404).json({ error: `Route not found: ${req.method} ${req.path}` })
@@ -42,7 +44,7 @@ app.use((req, res) => {
 
 app.use((error, _req, res, _next) => {
   console.error(error)
-  res.status(500).json({ error: 'Internal server error.' })
+  res.status(error.status || 500).json({ error: error.message || 'Internal server error.' })
 })
 
 app.listen(port, () => {

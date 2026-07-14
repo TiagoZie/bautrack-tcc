@@ -27,6 +27,7 @@ worksRouter.get('/', async (req, res, next) => {
           works.id,
           works.name,
           works.address,
+          works.city,
           works.stage,
           works.progress,
           works.deadline,
@@ -58,13 +59,19 @@ worksRouter.get('/', async (req, res, next) => {
 worksRouter.post('/', requireRole('admin'), async (req, res, next) => {
   try {
     const {
-      name, address, managerId, stage, progress, deadline, budgetCents,
+      name, address, city, managerId, stage, progress, deadline, budgetCents,
       masonIds = [], masonCount = 0, helpersCount = 0,
       masonMonthlySalaryCents = 500000, helperMonthlySalaryCents = 160000,
     } = req.body
 
     if (!name) {
       return res.status(400).json({ error: 'Work name is required.' })
+    }
+    if (!['São João do Triunfo', 'Rio Claro do Sul', 'São Mateus do Sul'].includes(city)) {
+      return res.status(400).json({ error: 'Selecione uma cidade válida.' })
+    }
+    if (deadline && deadline < new Date().toISOString().slice(0, 10)) {
+      return res.status(400).json({ error: 'O prazo não pode estar no passado.' })
     }
 
     const uniqueMasonIds = [...new Set(Array.isArray(masonIds) ? masonIds : [])]
@@ -80,10 +87,10 @@ worksRouter.post('/', requireRole('admin'), async (req, res, next) => {
         if (masons.rowCount !== uniqueMasonIds.length) throw Object.assign(new Error('Invalid mason selection.'), { status: 400 })
       }
       const result = await client.query(
-        `INSERT INTO works (name, address, manager_id, stage, progress, deadline, budget_cents, helpers_count, field_masons_count, mason_monthly_salary_cents, helper_monthly_salary_cents)
-         VALUES ($1, $2, $3, COALESCE($4, 'planejamento'), COALESCE($5, 0), $6, COALESCE($7, 0), $8, $9, $10, $11)
+        `INSERT INTO works (name, address, city, manager_id, stage, progress, deadline, budget_cents, helpers_count, field_masons_count, mason_monthly_salary_cents, helper_monthly_salary_cents)
+         VALUES ($1, $2, $3, $4, COALESCE($5, 'planejamento'), COALESCE($6, 0), $7, COALESCE($8, 0), $9, $10, $11, $12)
          RETURNING *`,
-        [name, address || null, managerId || null, stage || null, progress ?? null, deadline || null, budgetCents ?? null,
+        [name, address || null, city, managerId || null, stage || null, progress ?? null, deadline || null, budgetCents ?? null,
           Math.max(Number(helpersCount) || 0, 0), Math.max(Number(masonCount) || 0, 0), Math.max(Number(masonMonthlySalaryCents) || 0, 0), Math.max(Number(helperMonthlySalaryCents) || 0, 0)],
       )
       for (const masonId of uniqueMasonIds) {

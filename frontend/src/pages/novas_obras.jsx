@@ -8,6 +8,12 @@ const formatCurrency = (value) => new Intl.NumberFormat('pt-BR', {
   style: 'currency', currency: 'BRL', maximumFractionDigits: 0,
 }).format(value)
 
+const todayIso = () => {
+  const now = new Date()
+  const offset = now.getTimezoneOffset() * 60_000
+  return new Date(now - offset).toISOString().slice(0, 10)
+}
+
 function NovasObras({ session }) {
   const navigate = useNavigate()
   const [tab, setTab] = useState('work')
@@ -60,7 +66,7 @@ function NovasObras({ session }) {
       await apiRequest('/works', {
         method: 'POST', token: session.token,
         body: {
-          name: form.get('name'), address: form.get('address'), managerId: form.get('managerId'),
+          name: form.get('name'), address: form.get('address'), city: form.get('city'), managerId: form.get('managerId'),
           stage: form.get('stage'), progress: 0, deadline: form.get('deadline'),
           budgetCents: Math.round(Number(form.get('budget') || 0) * 100),
           masonIds: selectedMasons, masonCount: masonsCount, helpersCount,
@@ -138,11 +144,16 @@ function NovasObras({ session }) {
             <form className="auth-form" onSubmit={handleWorkSubmit}>
               <label>Nome da obra<input name="name" required /></label>
               <label>Endereço<input name="address" /></label>
+              <label>Cidade
+                <select name="city" defaultValue="São João do Triunfo" required>
+                  <option>São João do Triunfo</option><option>Rio Claro do Sul</option><option>São Mateus do Sul</option>
+                </select>
+              </label>
               <label>Diretor responsável
                 <select name="managerId" defaultValue=""><option value="">Selecione um diretor</option>{directors.map((user) => <option key={user.id} value={user.id}>{user.name}</option>)}</select>
               </label>
               <label>Etapa<select name="stage" defaultValue="planejamento"><option value="planejamento">Planejamento</option><option value="fundacao">Fundação</option><option value="estrutura">Estrutura</option><option value="acabamento">Acabamento</option></select></label>
-              <label>Prazo<input name="deadline" type="date" /></label>
+              <label>Prazo<input name="deadline" type="date" min={todayIso()} defaultValue={todayIso()} /></label>
               <label>Orçamento<input name="budget" type="number" min="0" step="0.01" defaultValue="0" /></label>
 
               <fieldset className="crew-fieldset">

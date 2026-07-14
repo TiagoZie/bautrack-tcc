@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS works (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   name TEXT NOT NULL,
   address TEXT,
+  city TEXT NOT NULL DEFAULT 'São João do Triunfo',
   manager_id UUID REFERENCES users(id) ON DELETE SET NULL,
   stage TEXT NOT NULL DEFAULT 'planejamento',
   progress INTEGER NOT NULL DEFAULT 0 CHECK (progress >= 0 AND progress <= 100),
@@ -38,6 +39,7 @@ CREATE TABLE IF NOT EXISTS works (
 
 -- ALTERs make the new fields available on databases created before this feature.
 ALTER TABLE works ADD COLUMN IF NOT EXISTS helpers_count INTEGER NOT NULL DEFAULT 0 CHECK (helpers_count >= 0);
+ALTER TABLE works ADD COLUMN IF NOT EXISTS city TEXT NOT NULL DEFAULT 'São João do Triunfo';
 ALTER TABLE works ADD COLUMN IF NOT EXISTS field_masons_count INTEGER NOT NULL DEFAULT 0 CHECK (field_masons_count >= 0);
 ALTER TABLE works ADD COLUMN IF NOT EXISTS mason_monthly_salary_cents INTEGER NOT NULL DEFAULT 500000 CHECK (mason_monthly_salary_cents >= 0);
 ALTER TABLE works ADD COLUMN IF NOT EXISTS helper_monthly_salary_cents INTEGER NOT NULL DEFAULT 160000 CHECK (helper_monthly_salary_cents >= 0);
@@ -117,9 +119,16 @@ CREATE TABLE IF NOT EXISTS whatsapp_messages (
   contact_name TEXT,
   message_type TEXT NOT NULL DEFAULT 'unknown',
   body TEXT,
+  media_id TEXT,
+  media_mime_type TEXT,
+  media_caption TEXT,
   received_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   raw_payload JSONB NOT NULL DEFAULT '{}'::jsonb
 );
+
+ALTER TABLE whatsapp_messages ADD COLUMN IF NOT EXISTS media_id TEXT;
+ALTER TABLE whatsapp_messages ADD COLUMN IF NOT EXISTS media_mime_type TEXT;
+ALTER TABLE whatsapp_messages ADD COLUMN IF NOT EXISTS media_caption TEXT;
 
 CREATE TABLE IF NOT EXISTS weather_observations (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -147,3 +156,4 @@ CREATE INDEX IF NOT EXISTS work_masons_user_id_idx ON work_masons(user_id);
 CREATE INDEX IF NOT EXISTS daily_goals_work_id_idx ON daily_goals(work_id);
 CREATE INDEX IF NOT EXISTS expenses_work_id_idx ON expenses(work_id);
 CREATE INDEX IF NOT EXISTS whatsapp_messages_phone_number_idx ON whatsapp_messages(phone_number);
+CREATE INDEX IF NOT EXISTS whatsapp_messages_media_id_idx ON whatsapp_messages(media_id);

@@ -43,6 +43,9 @@ expensesRouter.post('/', requireRole('admin', 'site_manager'), async (req, res, 
     if (!workId || !description || !Number.isFinite(Number(amountCents)) || Number(amountCents) < 0) {
       return res.status(400).json({ error: 'Obra, descrição e valor válido são obrigatórios.' })
     }
+    if (spentAt && spentAt < new Date().toISOString().slice(0, 10)) {
+      return res.status(400).json({ error: 'A data do gasto não pode estar no passado.' })
+    }
     if (!(await canAccessWork(req.user, workId))) {
       return res.status(403).json({ error: 'Você não tem acesso a esta obra.' })
     }

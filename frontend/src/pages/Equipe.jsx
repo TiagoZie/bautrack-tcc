@@ -27,7 +27,8 @@ function Equipe({ session }) {
 
   async function handleSubmit(event) {
     event.preventDefault()
-    const form = new FormData(event.currentTarget)
+    const formElement = event.currentTarget
+    const form = new FormData(formElement)
     setError('')
     setSuccess('')
     setIsSubmitting(true)
@@ -36,7 +37,7 @@ function Equipe({ session }) {
         method: 'POST', token: session.token,
         body: { name: form.get('name'), email: form.get('email'), password: form.get('password'), role: 'site_manager' },
       })
-      event.currentTarget.reset()
+      formElement.reset()
       setSuccess('Diretor criado. Ele já poderá ser selecionado ao cadastrar uma obra.')
       await loadUsers()
     } catch (err) {

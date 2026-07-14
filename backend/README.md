@@ -37,4 +37,4 @@ http://127.0.0.1:8080
 
 ## Receber mensagens do WhatsApp
 
-O backend já expõe `GET` e `POST /whatsapp/webhook`, compatíveis com a verificação do webhook da Meta. Defina `WHATSAPP_WEBHOOK_VERIFY_TOKEN` no `backend/.env` e cadastre a URL pública `https://seu-dominio/whatsapp/webhook` no app do WhatsApp Business. As mensagens de texto recebidas são gravadas na tabela `whatsapp_messages`; o projeto ainda não envia respostas automáticas.
+O backend expõe `GET` e `POST /whatsapp/webhook`, compatíveis com a verificação da Meta. Configure `WHATSAPP_WEBHOOK_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_ACCESS_TOKEN` e `WHATSAPP_PHONE_NUMBER_ID` no `backend/.env`, além da URL pública HTTPS `https://seu-dominio/whatsapp/webhook` no app do WhatsApp Business. Fotos recebidas são registradas com o `media_id` e podem ser baixadas em `GET /whatsapp/media/:mediaId` por usuário autenticado. Metas podem ser enviadas por `POST /whatsapp/goals/:goalId/send` com o número de destino.

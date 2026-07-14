@@ -30,7 +30,7 @@ async function setup() {
       ON CONFLICT (email) DO UPDATE SET name = EXCLUDED.name
       RETURNING id
     `,
-    ['Mariana Chefe de Obras', 'chefe@bautrack.local', managerPasswordHash],
+    ['teste', 'chefe@bautrack.local', managerPasswordHash],
   )
 
   await query(
@@ -39,8 +39,7 @@ async function setup() {
       SELECT *
       FROM (
         VALUES
-          ('Residencial Aurora', 'Rua das Palmeiras, 120', $1::uuid, 'Estrutura', 62, CURRENT_DATE + INTERVAL '44 days', 48500000),
-          ('Galpao Norte', 'Av. Industrial, 840', $1::uuid, 'Fundacao', 38, CURRENT_DATE + INTERVAL '60 days', 72000000)
+          ('Teste', 'Rua das Palmeiras, 120', $1::uuid, 'Estrutura', 62, CURRENT_DATE + INTERVAL '44 days', 48500000),
       ) AS seed(name, address, manager_id, stage, progress, deadline, budget_cents)
       WHERE NOT EXISTS (SELECT 1 FROM works WHERE works.name = seed.name)
     `,
