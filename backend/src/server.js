@@ -27,8 +27,23 @@ if (process.env.TRUST_PROXY === '1') {
   app.set('trust proxy', 1)
 }
 
+const allowedOrigins = [
+  'https://bautrack.com.br',
+  'https://www.bautrack.com.br',
+  'https://bautrack-tcc.vercel.app',
+]
+
 app.use(
-  cors({ origin: frontendOrigin }),
+  cors({
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes(origin)) {
+        callback(null, true)
+      } else {
+        callback(new Error('Not allowed by CORS'))
+      }
+    },
+    credentials: true,
+  }),
 )
 
 app.disable('x-powered-by')

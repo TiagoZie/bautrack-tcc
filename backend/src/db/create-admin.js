@@ -8,9 +8,9 @@ const rl = readline.createInterface({ input, output })
 
 
 const nome = await rl.question('Nome: ')
-const email = await rl.question('Email: ')
+const email = (await rl.question('Email: ')).trim().toLowerCase()
 const senha = await rl.question('Senha: ')
-const passwordHash = await bcrypt.hash(senha, 12)
+
 const admins = await query(
   "SELECT id FROM users WHERE role = 'admin'"
 )
