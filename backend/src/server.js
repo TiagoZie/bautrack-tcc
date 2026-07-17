@@ -12,6 +12,8 @@ import { whatsappRouter } from './routes/whatsapp.js'
 import { weatherRouter } from './routes/weather.js'
 import { apiLimiter } from './lib/rateLimit.js'
 import { teamsRouter } from './routes/teams.js'
+import { workersRouter } from './routes/workers.js'
+import { startBaileys } from './lib/baileys.js'
 
 const app = express()
 const port = Number(process.env.PORT || 3333)
@@ -67,6 +69,7 @@ app.use('/goals', goalsRouter)
 app.use('/whatsapp', whatsappRouter)
 app.use('/weather', weatherRouter)
 app.use('/teams', teamsRouter)
+app.use('/workers', workersRouter)
 
 app.use((req, res) => {
   res.status(404).json({ error: `Route not found: ${req.method} ${req.path}` })
@@ -83,4 +86,5 @@ app.use((error, _req, res, _next) => {
 
 app.listen(port, () => {
   console.log(`Bautrack API running on http://127.0.0.1:${port}`)
+  startBaileys().catch((error) => console.error('Falha ao iniciar Baileys:', error.message))
 })

@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom'
 import Metric from '../components/Metric'
 import Sidebar from '../components/sidebar'
 import StatusBadge from '../components/StatusBadge'
-import QrCode from '../components/QrCode'
 import { apiRequest } from '../services/api'
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24
@@ -53,6 +52,7 @@ const normalizeGoal = (goal) => ({
   title: goal.title,
   description: goal.description,
   targetDate: goal.target_date,
+  teamId: goal.team_id,
   status: goal.status,
   createdAt: goal.created_at,
 })
@@ -126,6 +126,9 @@ function Dashboard({ session, setSession }) {
   const [goals, setGoals] = useState([])
   const [expenses, setExpenses] = useState([])
   const [teamMembers, setTeamMembers] = useState([])
+  const [workTeams, setWorkTeams] = useState([])
+  const [availableTeams, setAvailableTeams] = useState([])
+  const [teamRevision, setTeamRevision] = useState(0)
   const [weather, setWeather] = useState(null)
   const [activeWorkId, setActiveWorkId] = useState('')
   const [isLoading, setIsLoading] = useState(true)
@@ -208,11 +211,17 @@ function Dashboard({ session, setSession }) {
   useEffect(() => {
     if (!currentWorkId || !canManage) return undefined
     let mounted = true
+    apiRequest('/teams', { token: session.token })
+      .then((data) => { if (mounted) setAvailableTeams(data.teams || []) })
+      .catch((err) => { if (mounted) { setAvailableTeams([]); setGoalError(err.message) } })
     apiRequest(`/works/${currentWorkId}/team`, { token: session.token })
       .then((data) => { if (mounted) setTeamMembers(data.members || []) })
-      .catch(() => { if (mounted) setTeamMembers([]) })
+      .catch((err) => { if (mounted) { setTeamMembers([]); setGoalError(err.message) } })
+    apiRequest(`/works/${currentWorkId}/teams`, { token: session.token })
+      .then((data) => { if (mounted) setWorkTeams(data.teams || []) })
+      .catch((err) => { if (mounted) { setWorkTeams([]); setGoalError(err.message) } })
     return () => { mounted = false }
-  }, [currentWorkId, canManage, session.token])
+  }, [currentWorkId, canManage, session.token, teamRevision])
 
   useEffect(() => {
     if (!currentWorkCity) return undefined
@@ -248,6 +257,7 @@ function Dashboard({ session, setSession }) {
         token: session.token,
         body: {
           workId: activeWork.id,
+          teamId: form.get('teamId'),
           title: form.get('title'),
           description: form.get('description'),
           targetDate: form.get('targetDate'),
@@ -277,6 +287,15 @@ function Dashboard({ session, setSession }) {
     }
   }
 
+  async function handleDeleteGoal(goal) {
+    if (!window.confirm(`Excluir a meta “${goal.title}”? As fotos e respostas associadas também serão removidas.`)) return
+    setGoalError('')
+    try {
+      await apiRequest(`/goals/${goal.id}`, { method: 'DELETE', token: session.token })
+      await loadProtectedData()
+    } catch (err) { setGoalError(err.message) }
+  }
+
   async function handleCreateExpense(event) {
     event.preventDefault()
     const formElement = event.currentTarget
@@ -293,6 +312,17 @@ function Dashboard({ session, setSession }) {
       })
       formElement.reset()
       await loadProtectedData()
+    } catch (err) { setGoalError(err.message) }
+  }
+
+  async function handleAssignTeam(event) {
+    event.preventDefault()
+    const teamId = new FormData(event.currentTarget).get('teamId')
+    if (!teamId || !activeWork) return
+    setGoalError('')
+    try {
+      await apiRequest(`/works/${activeWork.id}/teams`, { method: 'POST', token: session.token, body: { teamId } })
+      setTeamRevision((value) => value + 1)
     } catch (err) { setGoalError(err.message) }
   }
 
@@ -456,19 +486,33 @@ function Dashboard({ session, setSession }) {
 
               {canManage ? <section className="budget-section" aria-label="Acessos da equipe">
                 <div className="panel-heading"><div><span className="eyebrow">Equipe</span><h2>QR dos pedreiros</h2></div></div>
-                {teamMembers.length ? <div className="team-qr-list">{teamMembers.map((member) => <article className="team-qr-card" key={member.id}><div><strong>{member.name}</strong><span>{member.role === 'mason' ? 'Pedreiro' : 'Ajudante'}</span></div>{member.qr_access_code ? <><QrCode value={member.qr_access_code} label={`QR de ${member.name}`} /><code>{member.qr_access_code}</code></> : <span>Sem QR ativo</span>}</article>)}</div> : <p className="empty-state">Nenhum pedreiro vinculado a esta obra.</p>}
+                {availableTeams.some((team) => !workTeams.some((workTeam) => workTeam.id === team.id)) ? <form className="expense-form" onSubmit={handleAssignTeam}>
+                  <select name="teamId" defaultValue="" required>
+                    <option value="" disabled>Vincular outra equipe à obra</option>
+                    {availableTeams.filter((team) => !workTeams.some((workTeam) => workTeam.id === team.id)).map((team) => <option value={team.id} key={team.id}>{team.name}</option>)}
+                  </select>
+                  <button type="submit" className="secondary-button">Vincular equipe</button>
+                </form> : null}
+                {teamMembers.length ? <div className="team-qr-list">{teamMembers.map((member) => <article className="team-qr-card" key={member.id}><div><strong>{member.name}</strong><span>{member.worker_type === 'mason' ? 'Pedreiro' : 'Ajudante'} · WhatsApp final {member.phone_last4 || '—'}</span></div><span>{member.whatsapp_enabled ? 'WhatsApp habilitado' : 'WhatsApp indisponível'}</span></article>)}</div> : <p className="empty-state">Nenhum trabalhador vinculado a esta obra.</p>}
               </section> : null}
             </section>
 
             <section className="panel" id="metas">
               <div className="panel-heading">
                 <div>
-                  <span className="eyebrow">Metas binarias</span>
+                  <span className="eyebrow">Planejamento diário</span>
                   <h2>Metas da obra</h2>
                 </div>
               </div>
 
               {canManage ? <form className="code-form" onSubmit={handleCreateGoal}>
+                <label>
+                  Equipe responsável
+                  <select name="teamId" required defaultValue="">
+                    <option value="" disabled>Selecione uma equipe</option>
+                    {availableTeams.map((team) => <option value={team.id} key={team.id}>{team.name} ({team.members_count})</option>)}
+                  </select>
+                </label>
                 <label>
                   Meta
                   <input name="title" placeholder="Ex: Finalizar concretagem do bloco A" required />
@@ -513,6 +557,13 @@ function Dashboard({ session, setSession }) {
                           onClick={() => handleUpdateGoalStatus(goal.id, 'delayed')}
                         >
                           Atrasada
+                        </button> : null}
+                        {canManage ? <button
+                          type="button"
+                          className="danger-button"
+                          onClick={() => handleDeleteGoal(goal)}
+                        >
+                          Excluir
                         </button> : null}
                       </div>
                     </article>

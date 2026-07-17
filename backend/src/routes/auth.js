@@ -103,36 +103,71 @@ authRouter.post('/worker-entry', authenticationLimiter, async (req, res, next) =
   }
 })
 
-// QR readers send the code text to this endpoint. Only registered pedreiros
-// have a code; helpers are intentionally not given system access.
-authRouter.post('/mason-qr-login', authenticationLimiter, async (req, res, next) => {
+authRouter.post('/worker-qr-login', authenticationLimiter, async (req,res,next)=>{
   try {
     const { code } = req.body
 
     if (!code) {
-      return res.status(400).json({ error: 'QR code is required.' })
+      return res.status(400).json({
+        error:'QR code obrigatório.'
+      })
     }
+
 
     const result = await query(
-      `SELECT users.id, users.name, users.email, users.role
-       FROM mason_qr_codes
-       JOIN users ON users.id = mason_qr_codes.user_id
-       WHERE mason_qr_codes.code = $1
-         AND mason_qr_codes.revoked_at IS NULL
-         AND users.role IN ('mason', 'helper')`,
-      [code.trim().toUpperCase()],
-    )
-    const user = result.rows[0]
+      `
+      SELECT
+        workers.id,
+        workers.name,
+        workers.worker_type,
+        worker_qr_codes.code
+      FROM worker_qr_codes
 
-    if (!user) {
-      return res.status(401).json({ error: 'Invalid team QR code.' })
+      JOIN workers
+        ON workers.id = worker_qr_codes.worker_id
+
+      WHERE worker_qr_codes.code=$1
+      AND worker_qr_codes.revoked_at IS NULL
+      `,
+      [
+        code.trim().toUpperCase()
+      ]
+    )
+
+
+    const worker = result.rows[0]
+
+
+    if(!worker){
+      return res.status(401).json({
+        error:'QR inválido.'
+      })
     }
 
+    const session = await query(
+      `INSERT INTO worker_sessions (worker_id, worker_name)
+       VALUES ($1, $2) RETURNING id`,
+      [worker.id, worker.name],
+    )
+
+
     return res.json({
-      token: signUserToken(user),
-      user: { id: user.id, name: user.name, email: user.email, role: user.role },
+      token: signWorkerToken({
+ sessionId: session.rows[0].id,
+ workerId: worker.id,
+ name: worker.name,
+ workerType: worker.worker_type
+}),
+
+      worker:{
+        id:worker.id,
+        name:worker.name,
+        workerType:worker.worker_type
+      }
     })
-  } catch (error) {
+
+
+  }catch(error){
     return next(error)
   }
 })

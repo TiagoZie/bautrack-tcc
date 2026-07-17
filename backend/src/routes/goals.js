@@ -10,20 +10,20 @@ goalsRouter.get('/', requireUser, async (req, res, next) => {
     let where = ''
 
     if (req.user.role === 'site_manager') {
-      params.push(req.user.id)
-      where = 'WHERE works.manager_id = $1'
-    } else if (req.user.role === 'mason') {
-      params.push(req.user.id)
-      where = 'WHERE EXISTS (SELECT 1 FROM work_masons WHERE work_masons.work_id = works.id AND work_masons.user_id = $1)'
-    } else if (req.user.role === 'helper') {
-      where = 'WHERE false'
-    }
 
+      params.push(req.user.id)
+
+      where = `
+  WHERE works.manager_id = $1
+  `
+
+    }
     const result = await query(
       `
         SELECT
           daily_goals.id,
           daily_goals.work_id,
+          daily_goals.team_id,
           daily_goals.title,
           daily_goals.description,
           daily_goals.target_date,
@@ -46,13 +46,19 @@ goalsRouter.get('/', requireUser, async (req, res, next) => {
 
 goalsRouter.post('/', requireUser, async (req, res, next) => {
   try {
-    if (['mason', 'helper'].includes(req.user.role)) {
+    if (req.user.role !== 'admin' && req.user.role !== 'site_manager') {
       return res.status(403).json({ error: 'Masons cannot create goals.' })
     }
-    const { workId, title, description, targetDate } = req.body
+    const {
+      workId,
+      teamId,
+      title,
+      description,
+      targetDate
+    } = req.body
 
-    if (!workId || !title) {
-      return res.status(400).json({ error: 'Work id and title are required.' })
+    if (!workId || !teamId || !title?.trim()) {
+      return res.status(400).json({ error: 'Obra, equipe e título são obrigatórios.' })
     }
     if (targetDate && targetDate < new Date().toISOString().slice(0, 10)) {
       return res.status(400).json({ error: 'A data da meta não pode estar no passado.' })
@@ -68,13 +74,42 @@ goalsRouter.post('/', requireUser, async (req, res, next) => {
       return res.status(403).json({ error: 'You can only create goals for your own works.' })
     }
 
+    const team = await query('SELECT id FROM teams WHERE id = $1', [teamId])
+    if (!team.rows[0]) {
+      return res.status(404).json({ error: 'Equipe não encontrada.' })
+    }
+
+    // Ao selecionar uma equipe na meta ela passa a fazer parte da obra.
+    // Isso também mantém compatibilidade com obras que foram criadas antes
+    // das equipes existirem.
+    await query(
+      'INSERT INTO work_teams (work_id, team_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+      [workId, teamId],
+    )
+
     const result = await query(
       `
-        INSERT INTO daily_goals (work_id, created_by, title, description, target_date)
-        VALUES ($1, $2, $3, $4, COALESCE($5, CURRENT_DATE))
-        RETURNING *
+        INSERT INTO daily_goals
+(
+  work_id,
+  team_id,
+  created_by,
+  title,
+  description,
+  target_date
+)
+VALUES
+(
+  $1,
+  $2,
+  $3,
+  $4,
+  $5,
+  COALESCE($6, CURRENT_DATE)
+)
+RETURNING *
       `,
-      [workId, req.user.id, title, description || null, targetDate || null],
+      [workId, teamId, req.user.id, title, description || null, targetDate || null],
     )
 
     return res.status(201).json({ goal: result.rows[0] })
@@ -85,11 +120,11 @@ goalsRouter.post('/', requireUser, async (req, res, next) => {
 
 goalsRouter.patch('/:goalId/status', requireUser, async (req, res, next) => {
   try {
-    if (['mason', 'helper'].includes(req.user.role)) {
+    if (req.user.role !== 'admin' && req.user.role !== 'site_manager') {
       return res.status(403).json({ error: 'Masons cannot update goals.' })
     }
     const { status } = req.body
-    const allowedStatuses = ['pending', 'completed', 'delayed']
+    const allowedStatuses = ['pending', 'completed', 'delayed', 'failed']
 
     if (!allowedStatuses.includes(status)) {
       return res.status(400).json({ error: 'Invalid goal status.' })
@@ -129,19 +164,56 @@ goalsRouter.patch('/:goalId/status', requireUser, async (req, res, next) => {
   }
 })
 
+goalsRouter.delete('/:goalId', requireUser, async (req, res, next) => {
+  try {
+    if (!['admin', 'site_manager'].includes(req.user.role)) {
+      return res.status(403).json({ error: 'Sem permissão para excluir metas.' })
+    }
+    const goal = await query(
+      `SELECT daily_goals.id, works.manager_id
+       FROM daily_goals JOIN works ON works.id = daily_goals.work_id
+       WHERE daily_goals.id = $1`,
+      [req.params.goalId],
+    )
+    if (!goal.rows[0]) return res.status(404).json({ error: 'Meta não encontrada.' })
+    if (req.user.role === 'site_manager' && goal.rows[0].manager_id !== req.user.id) {
+      return res.status(403).json({ error: 'Você só pode excluir metas das suas obras.' })
+    }
+    const result = await query('DELETE FROM daily_goals WHERE id = $1 RETURNING id, title', [req.params.goalId])
+    return res.json({ deletedGoal: result.rows[0] })
+  } catch (error) { return next(error) }
+})
+
 goalsRouter.get('/worker/today', requireWorker, async (req, res, next) => {
   try {
     const result = await query(
       `
-        SELECT id, title, description, target_date, status
-        FROM daily_goals
-        WHERE work_id = $1 AND target_date = CURRENT_DATE
-        ORDER BY created_at DESC
+      SELECT
+        daily_goals.id,
+        daily_goals.title,
+        daily_goals.description,
+        daily_goals.target_date,
+        daily_goals.status,
+        works.name AS work_name
+
+      FROM daily_goals
+
+      JOIN works
+        ON works.id = daily_goals.work_id
+
+      JOIN team_members
+        ON team_members.team_id = daily_goals.team_id
+
+      WHERE team_members.worker_id = $1
+      AND daily_goals.target_date = CURRENT_DATE
+
+      ORDER BY daily_goals.created_at DESC
       `,
-      [req.worker.workId],
+      [req.worker.id],
     )
 
     return res.json({ goals: result.rows })
+
   } catch (error) {
     return next(error)
   }
@@ -155,10 +227,28 @@ goalsRouter.post('/:goalId/photos', requireWorker, async (req, res, next) => {
       return res.status(400).json({ error: 'Photo URL is required in this first version.' })
     }
 
-    const goal = await query('SELECT work_id FROM daily_goals WHERE id = $1', [req.params.goalId])
+    const goal = await query(
+      `
+SELECT daily_goals.work_id
+FROM daily_goals
 
-    if (!goal.rows[0] || goal.rows[0].work_id !== req.worker.workId) {
-      return res.status(404).json({ error: 'Goal not found for this worker.' })
+JOIN team_members
+ON team_members.team_id = daily_goals.team_id
+
+WHERE daily_goals.id=$1
+AND team_members.worker_id=$2
+`,
+      [
+        req.params.goalId,
+        req.worker.id
+      ]
+    )
+
+
+    if (!goal.rows[0]) {
+      return res.status(404).json({
+        error: 'Meta não encontrada para este trabalhador.'
+      })
     }
 
     const result = await query(
@@ -167,7 +257,7 @@ goalsRouter.post('/:goalId/photos', requireWorker, async (req, res, next) => {
         VALUES ($1, $2, $3, $4)
         RETURNING *
       `,
-      [req.params.goalId, req.worker.id, photoUrl, note || null],
+      [req.params.goalId, req.worker.sessionId, photoUrl, note || null],
     )
 
     return res.status(201).json({ photo: result.rows[0] })

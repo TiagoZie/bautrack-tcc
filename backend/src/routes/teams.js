@@ -1,60 +1,225 @@
 import { Router } from 'express'
-import { query } from '../db/pool.js'
+import { query, pool } from '../db/pool.js'
 import { requireUser, requireRole } from '../lib/auth.js'
 
 export const teamsRouter = Router()
 
 teamsRouter.use(requireUser)
 
+
+// listar equipes
 teamsRouter.get('/', async (_req, res, next) => {
   try {
     const result = await query(
       `
       SELECT
-        id,
-        name,
-        created_at
+        teams.id,
+        teams.name,
+        teams.created_at,
+        COUNT(team_members.worker_id)::INTEGER AS members_count
       FROM teams
-      ORDER BY name
+      LEFT JOIN team_members
+        ON team_members.team_id = teams.id
+      GROUP BY teams.id
+      ORDER BY teams.name
       `,
     )
 
-    return res.json({ teams: result.rows })
-  } catch (error) {
+    return res.json({
+      teams: result.rows,
+    })
+
+  } catch(error) {
     return next(error)
   }
 })
 
-teamsRouter.post('/', requireRole('admin'), async (req, res, next) => {
-  try {
-    const { name } = req.body
 
-    if (!name?.trim()) {
-      return res.status(400).json({ error: 'Nome da equipe é obrigatório.' })
+
+// criar equipe + membros
+teamsRouter.post('/', requireRole('admin','site_manager'), async (req,res,next)=>{
+
+  const client = await pool.connect()
+
+  try {
+
+    const {
+      name,
+      workerIds = [],
+    } = req.body
+
+
+    if(!name?.trim()){
+      return res.status(400).json({
+        error:'Nome da equipe é obrigatório.'
+      })
     }
 
-    const exists = await query(
-      'SELECT id FROM teams WHERE LOWER(name) = LOWER($1)',
-      [name.trim()],
+
+    await client.query('BEGIN')
+
+
+    const exists = await client.query(
+      `
+      SELECT id
+      FROM teams
+      WHERE LOWER(name)=LOWER($1)
+      `,
+      [name.trim()]
     )
 
-    if (exists.rows[0]) {
-      return res.status(409).json({ error: 'Já existe uma equipe com esse nome.' })
+
+    if(exists.rows[0]){
+      await client.query('ROLLBACK')
+
+      return res.status(409).json({
+        error:'Já existe uma equipe com esse nome.'
+      })
     }
+
+
+
+    const team = await client.query(
+      `
+      INSERT INTO teams
+      (
+        name,
+        created_by
+      )
+      VALUES
+      ($1,$2)
+      RETURNING *
+      `,
+      [
+        name.trim(),
+        req.user.id
+      ]
+    )
+
+
+    const teamId = team.rows[0].id
+
+
+
+    const uniqueWorkerIds = Array.isArray(workerIds) ? [...new Set(workerIds)] : []
+    if (!Array.isArray(workerIds)) {
+      await client.query('ROLLBACK')
+      return res.status(400).json({ error: 'Trabalhadores inválidos.' })
+    }
+
+    if(uniqueWorkerIds.length){
+
+      const workers = await client.query(
+        `
+        SELECT id
+        FROM workers
+        WHERE id = ANY($1::uuid[])
+        `,
+        [
+          uniqueWorkerIds
+        ]
+      )
+
+
+      if(workers.rowCount !== uniqueWorkerIds.length){
+
+        await client.query('ROLLBACK')
+
+        return res.status(400).json({
+          error:'Um ou mais trabalhadores inválidos.'
+        })
+      }
+
+
+
+      for(const workerId of uniqueWorkerIds){
+
+        await client.query(
+          `
+          INSERT INTO team_members
+          (
+            team_id,
+            worker_id
+          )
+          VALUES
+          ($1,$2)
+          `,
+          [
+            teamId,
+            workerId
+          ]
+        )
+
+      }
+
+    }
+
+
+    await client.query('COMMIT')
+
+
+    return res.status(201).json({
+      team: team.rows[0]
+    })
+
+
+  }catch(error){
+
+    await client.query('ROLLBACK')
+
+    return next(error)
+
+  }finally{
+
+    client.release()
+
+  }
+
+})
+
+teamsRouter.delete('/:teamId', requireRole('admin', 'site_manager'), async (req, res, next) => {
+  try {
+    const result = await query('DELETE FROM teams WHERE id = $1 RETURNING id, name', [req.params.teamId])
+    if (!result.rows[0]) return res.status(404).json({ error: 'Equipe não encontrada.' })
+    return res.json({ deletedTeam: result.rows[0] })
+  } catch (error) { return next(error) }
+})
+
+
+
+// ver membros da equipe
+teamsRouter.get('/:teamId/members', async(req,res,next)=>{
+
+  try{
 
     const result = await query(
       `
-      INSERT INTO teams (name, created_by)
-      VALUES ($1, $2)
-      RETURNING *
+      SELECT
+        workers.id,
+        workers.name,
+        workers.worker_type,
+        workers.phone_last4,
+        workers.whatsapp_enabled
+      FROM team_members
+      JOIN workers
+        ON workers.id = team_members.worker_id
+      WHERE team_members.team_id=$1
+      ORDER BY workers.worker_type, workers.name
       `,
-      [name, req.user.id],
+      [
+        req.params.teamId
+      ]
     )
 
-    return res.status(201).json({
-      team: result.rows[0],
+
+    return res.json({
+      members: result.rows
     })
-  } catch (error) {
+
+
+  }catch(error){
+
     return next(error)
   }
+
 })

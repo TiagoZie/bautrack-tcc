@@ -23,8 +23,8 @@ export function signUserToken(user) {
 export function signWorkerToken(session) {
   return jwt.sign(
     {
-      sub: session.id,
-      workId: session.work_id,
+      sub: session.sessionId || session.id,
+      workerId: session.workerId,
       type: 'worker',
     },
     jwtSecret,
@@ -75,21 +75,18 @@ export async function requireWorker(req, res, next) {
     }
 
     const result = await query(
-      `SELECT worker_sessions.id, crew_access_codes.work_id
+      `SELECT worker_sessions.id AS session_id, worker_sessions.worker_id
        FROM worker_sessions
-       JOIN crew_access_codes ON crew_access_codes.id = worker_sessions.access_code_id
-       WHERE worker_sessions.id = $1
-         AND crew_access_codes.work_id = $2
-         AND crew_access_codes.revoked_at IS NULL
-         AND crew_access_codes.expires_at > now()`,
-      [payload.sub, payload.workId],
+       JOIN workers ON workers.id = worker_sessions.worker_id
+       WHERE worker_sessions.id = $1 AND worker_sessions.worker_id = $2`,
+      [payload.sub, payload.workerId],
     )
 
     if (!result.rows[0]) {
       return res.status(401).json({ error: 'Worker session is no longer valid.' })
     }
 
-    req.worker = { id: result.rows[0].id, workId: result.rows[0].work_id }
+    req.worker = { id: result.rows[0].worker_id, sessionId: result.rows[0].session_id }
     return next()
   } catch {
     return res.status(401).json({ error: 'Invalid or expired token.' })

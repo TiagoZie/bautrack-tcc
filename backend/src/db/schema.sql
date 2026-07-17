@@ -31,7 +31,8 @@ CREATE TABLE IF NOT EXISTS workers (
  supervisor_worker_id UUID REFERENCES workers(id)
  ON DELETE SET NULL,
 
- phone_encrypted TEXT,
+  phone_encrypted TEXT,
+  phone_hash TEXT UNIQUE,
  phone_last4 TEXT,
  whatsapp_id TEXT,
 
@@ -162,7 +163,7 @@ CREATE TABLE IF NOT EXISTS worker_sessions (
 
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 
-  access_code_id UUID NOT NULL REFERENCES crew_access_codes(id)
+  access_code_id UUID REFERENCES crew_access_codes(id)
     ON DELETE CASCADE,
 
   worker_id UUID REFERENCES workers(id)
@@ -293,7 +294,19 @@ CREATE TABLE IF NOT EXISTS whatsapp_sends (
 
   sent_at TIMESTAMPTZ,
 
+  reminder_sent_at TIMESTAMPTZ,
+
   created_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS whatsapp_goal_responses (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  daily_goal_id UUID NOT NULL REFERENCES daily_goals(id) ON DELETE CASCADE,
+  worker_id UUID NOT NULL REFERENCES workers(id) ON DELETE CASCADE,
+  response_code SMALLINT NOT NULL CHECK(response_code IN (0, 1, 2)),
+  media_id TEXT,
+  received_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE(daily_goal_id, worker_id)
 );
 
 
@@ -340,6 +353,9 @@ CREATE TABLE IF NOT EXISTS material_price_checks (
 CREATE INDEX IF NOT EXISTS workers_phone_idx
 ON workers(phone_last4);
 
+CREATE INDEX IF NOT EXISTS workers_phone_hash_idx
+ON workers(phone_hash);
+
 
 CREATE INDEX IF NOT EXISTS team_members_worker_idx
 ON team_members(worker_id);
@@ -367,6 +383,12 @@ ON whatsapp_sends(daily_goal_id);
 
 CREATE INDEX IF NOT EXISTS whatsapp_sends_worker_idx
 ON whatsapp_sends(worker_id);
+
+CREATE UNIQUE INDEX IF NOT EXISTS whatsapp_sends_goal_worker_unique_idx
+ON whatsapp_sends(daily_goal_id, worker_id);
+
+CREATE UNIQUE INDEX IF NOT EXISTS whatsapp_sends_goal_worker_unique_idx
+ON whatsapp_sends(daily_goal_id, worker_id);
 
 CREATE INDEX IF NOT EXISTS workers_type_idx
 ON workers(worker_type);

@@ -15,8 +15,8 @@ function Sidebar() {
             </div>
 
             <nav className="nav-list" aria-label="Modulos do sistema">
-                <a href="#obras">Obras</a>
-                <a href="#metas">Metas</a>
+                <Link to="/#obras">Obras</Link>
+                <Link to="/#metas">Metas</Link>
                 <Link to="/equipe">Equipe</Link>
             </nav>
         </aside>

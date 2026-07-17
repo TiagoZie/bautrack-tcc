@@ -9,6 +9,13 @@ const __dirname = dirname(fileURLToPath(import.meta.url))
 async function setup() {
   const schema = await readFile(join(__dirname, 'schema.sql'), 'utf8')
   await query(schema)
+  // `CREATE TABLE IF NOT EXISTS` não altera bancos que já existiam. Estas
+  // migrações mantêm instalações locais anteriores compatíveis com equipes.
+  await query('ALTER TABLE workers ADD COLUMN IF NOT EXISTS phone_hash TEXT')
+  await query('ALTER TABLE daily_goals ADD COLUMN IF NOT EXISTS team_id UUID REFERENCES teams(id) ON DELETE RESTRICT')
+  await query('ALTER TABLE worker_sessions ALTER COLUMN access_code_id DROP NOT NULL')
+  await query('ALTER TABLE whatsapp_sends ADD COLUMN IF NOT EXISTS reminder_sent_at TIMESTAMPTZ')
+  await query('CREATE UNIQUE INDEX IF NOT EXISTS workers_phone_hash_unique_idx ON workers(phone_hash) WHERE phone_hash IS NOT NULL')
 
   await query(
     `
