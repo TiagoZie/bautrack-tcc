@@ -11,6 +11,7 @@ import { expensesRouter } from './routes/expenses.js'
 import { whatsappRouter } from './routes/whatsapp.js'
 import { weatherRouter } from './routes/weather.js'
 import { apiLimiter } from './lib/rateLimit.js'
+import { teamsRouter } from './routes/teams.js'
 
 const app = express()
 const port = Number(process.env.PORT || 3333)
@@ -28,6 +29,8 @@ if (process.env.TRUST_PROXY === '1') {
 }
 
 const allowedOrigins = [
+  'http://localhost:5173', //REMOver NA PRODUçÂo!!!!!!
+  'http://127.0.0.1:5173', //REMOver NA PRODUçÂo!!!!!!
   'https://bautrack.com.br',
   'https://www.bautrack.com.br',
   'https://bautrack-tcc.vercel.app',
@@ -63,6 +66,7 @@ app.use('/access-codes', accessCodesRouter)
 app.use('/goals', goalsRouter)
 app.use('/whatsapp', whatsappRouter)
 app.use('/weather', weatherRouter)
+app.use('/teams', teamsRouter)
 
 app.use((req, res) => {
   res.status(404).json({ error: `Route not found: ${req.method} ${req.path}` })
