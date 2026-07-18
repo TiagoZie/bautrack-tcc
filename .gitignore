@@ -2,3 +2,6 @@
 backend/.env
 frontend/.env
 backend/.baileys-auth/
+backend/.wppconnect-auth/
+backend/node_modules/
+frontend/node_modules/
