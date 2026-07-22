@@ -7,6 +7,35 @@ import { decryptPhone, normalizePhone, phoneFingerprint } from './workerPhone.js
 
 let socket
 let started = false
+let scheduleRunning = false
+let outboundQueue = Promise.resolve()
+
+function envDelay(name, fallback) {
+  const value = Number.parseInt(process.env[name], 10)
+  return Number.isFinite(value) && value >= 0 ? value : fallback
+}
+
+const messageDelayMin = envDelay('BAILEYS_MESSAGE_DELAY_MIN_MS', 1_500)
+const messageDelayMax = Math.max(messageDelayMin, envDelay('BAILEYS_MESSAGE_DELAY_MAX_MS', 3_500))
+const reconnectDelay = envDelay('BAILEYS_RECONNECT_DELAY_MS', 5_000)
+
+function wait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+function randomDelay(min, max) {
+  return min + Math.floor(Math.random() * (max - min + 1))
+}
+
+function enqueueOutbound(action) {
+  const queuedAction = outboundQueue.then(async () => {
+    await wait(randomDelay(messageDelayMin, messageDelayMax))
+    return action()
+  })
+  // Uma falha de envio nao pode bloquear os proximos itens da fila.
+  outboundQueue = queuedAction.catch(() => {})
+  return queuedAction
+}
 
 async function handleIncoming(message) {
   if (message.key.fromMe || !message.message || message.key.remoteJid?.endsWith('@g.us')) return
@@ -40,7 +69,8 @@ async function handleIncoming(message) {
 
 async function sendText(phone, text) {
   if (!socket) throw new Error('Baileys ainda não está conectado.')
-  return socket.sendMessage(`${phone}@s.whatsapp.net`, { text })
+  const activeSocket = socket
+  return enqueueOutbound(() => activeSocket.sendMessage(`${phone}@s.whatsapp.net`, { text }))
 }
 
 async function sendMorningGoals() {
@@ -84,10 +114,15 @@ async function sendReminders() {
 }
 
 async function runSchedule() {
-  if (!socket) return
-  const now = new Date(new Date().toLocaleString('en-US', { timeZone: process.env.WHATSAPP_TIMEZONE || 'America/Sao_Paulo' }))
-  if (now.getHours() >= 7) await sendMorningGoals()
-  if (now.getHours() >= 17) await sendReminders()
+  if (!socket || scheduleRunning) return
+  scheduleRunning = true
+  try {
+    const now = new Date(new Date().toLocaleString('en-US', { timeZone: process.env.WHATSAPP_TIMEZONE || 'America/Sao_Paulo' }))
+    if (now.getHours() >= 7) await sendMorningGoals()
+    if (now.getHours() >= 17) await sendReminders()
+  } finally {
+    scheduleRunning = false
+  }
 }
 
 export async function startBaileys() {
@@ -105,7 +140,11 @@ export async function startBaileys() {
       console.log('\nEscaneie este QR no WhatsApp: Configurações → Aparelhos conectados → Conectar um aparelho\n')
       qrcode.generate(qr, { small: false })
     }
-    if (connection === 'close' && lastDisconnect?.error?.output?.statusCode !== DisconnectReason.loggedOut) { started = false; startBaileys().catch(console.error) }
+    if (connection === 'close' && lastDisconnect?.error?.output?.statusCode !== DisconnectReason.loggedOut) {
+      socket = undefined
+      started = false
+      wait(reconnectDelay).then(() => startBaileys()).catch(console.error)
+    }
     if (connection === 'open') runSchedule().catch(console.error)
   })
   setInterval(() => runSchedule().catch(console.error), 60_000).unref()

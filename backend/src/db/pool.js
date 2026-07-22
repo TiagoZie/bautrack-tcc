@@ -8,4 +8,3 @@ export const pool = new pg.Pool({
 export async function query(text, params) {
   return pool.query(text, params)
 }
-console.log(process.env.DATABASE_URL)

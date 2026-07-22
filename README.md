@@ -56,9 +56,11 @@ WHATSAPP_ACCESS_TOKEN=token-de-acesso-permanente-da-meta
 WHATSAPP_PHONE_NUMBER_ID=id-do-numero-no-whatsapp-business
 WHATSAPP_GRAPH_VERSION=v22.0
 WORKER_PHONE_ENCRYPTION_KEY=uma-chave-longa-e-exclusiva-para-criptografar-telefones
-WHATSAPP_PROVIDER=baileys
-WHATSAPP_AUTH_DIR=.baileys-auth
+WHATSAPP_PROVIDER=wppconnect
+WPPCONNECT_AUTH_DIR=.wppconnect-auth
 WHATSAPP_TIMEZONE=America/Sao_Paulo
+WPPCONNECT_MESSAGE_DELAY_MIN_MS=8000
+WPPCONNECT_MESSAGE_DELAY_MAX_MS=15000
 
 
 ## Criar tabelas e usuarios iniciais
@@ -111,7 +113,7 @@ http://127.0.0.1:5173
 
 ## WhatsApp
 
-Com `WHATSAPP_PROVIDER=baileys`, o backend mostra um QR no terminal no primeiro
+Com `WHATSAPP_PROVIDER=wppconnect`, o backend mostra um QR no terminal no primeiro
 início. Após conectar a conta, as metas do dia são enviadas aos **pedreiros** da
 equipe às 07:00 (ou assim que o serviço iniciar depois desse horário). Às 17:00
 é enviado o pedido de resposta: `0` não foi possível concluir, `1` em atraso e
@@ -121,8 +123,8 @@ O WhatsApp aceito no cadastro deve estar no formato `55DDDNUMERO`. O telefone
 é criptografado no banco; a API usa uma impressão criptográfica para aceitar
 somente mensagens dos números cadastrados na equipe responsável pela meta.
 
-O conector Graph legado abaixo pode continuar sendo usado se `WHATSAPP_PROVIDER`
-não for `baileys`.
+As rotas Graph abaixo são legadas e só funcionam caso as credenciais da API oficial
+tenham sido configuradas.
 
 O backend recebe mensagens da API do WhatsApp Business em `GET` e `POST /whatsapp/webhook`. Configure uma URL HTTPS pública (`https://seu-dominio/whatsapp/webhook`) na Meta e defina as variáveis acima no `backend/.env`. Textos, fotos, vídeos e documentos recebidos são registrados em `whatsapp_messages`; as fotos são acessíveis pelo backend em `GET /whatsapp/media/:mediaId` para usuários autenticados.
 
