@@ -1,0 +1,23 @@
+2026/07/22-22:25:56.179 2d82e Creating DB /home/tiago/Documentos/bautrack-tcc/backend/tokens/teste-simples/Default/IndexedDB/https_web.whatsapp.com_0.indexeddb.leveldb since it was missing.
+2026/07/22-22:25:56.186 2d82e Reusing MANIFEST /home/tiago/Documentos/bautrack-tcc/backend/tokens/teste-simples/Default/IndexedDB/https_web.whatsapp.com_0.indexeddb.leveldb/MANIFEST-000001
+2026/07/22-22:26:22.535 2d82e Level-0 table #5: started
+2026/07/22-22:26:22.570 2d82e Level-0 table #5: 1068437 bytes OK
+2026/07/22-22:26:22.572 2d82e Delete type=0 #3
+2026/07/22-22:27:03.329 2d82e Level-0 table #7: started
+2026/07/22-22:27:03.380 2d82e Level-0 table #7: 982308 bytes OK
+2026/07/22-22:27:03.383 2d82e Delete type=0 #4
+2026/07/22-22:27:03.656 2d82e Compacting 1@1 + 1@2 files
+2026/07/22-22:27:03.773 2d82e Generated table #8@1: 20408 keys, 923656 bytes
+2026/07/22-22:27:03.774 2d82e Compacted 1@1 + 1@2 files => 923656 bytes
+2026/07/22-22:27:03.775 2d82e compacted to: files[ 0 0 1 0 0 0 0 ]
+2026/07/22-22:27:08.475 2d82e Level-0 table #10: started
+2026/07/22-22:27:08.521 2d82e Level-0 table #10: 1035709 bytes OK
+2026/07/22-22:27:08.523 2d82e Delete type=2 #5
+2026/07/22-22:27:08.523 2d82e Delete type=0 #6
+2026/07/22-22:27:08.523 2d82e Delete type=2 #7
+2026/07/22-22:27:08.529 2d82e Compacting 1@1 + 1@2 files
+2026/07/22-22:27:08.587 2d82e Generated table #11@1: 25445 keys, 1200966 bytes
+2026/07/22-22:27:08.588 2d82e Compacted 1@1 + 1@2 files => 1200966 bytes
+2026/07/22-22:27:08.589 2d82e compacted to: files[ 0 0 1 0 0 0 0 ]
+2026/07/22-22:27:08.589 2d82e Delete type=2 #8
+2026/07/22-22:27:08.589 2d82e Delete type=2 #10

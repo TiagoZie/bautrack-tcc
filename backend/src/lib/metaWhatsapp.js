@@ -1,0 +1,109 @@
+import { query } from '../db/pool.js'
+import { decryptPhone, normalizePhone, phoneFingerprint } from './workerPhone.js'
+
+function getVerifyToken(env = process.env) {
+  return env.WHATSAPP_WEBHOOK_VERIFY_TOKEN || ''
+}
+
+export function verifyWebhookRequest({ query = {}, env = process.env } = {}) {
+  if (query.hub_mode === 'subscribe' && query.hub_verify_token === getVerifyToken(env)) {
+    return query.hub_challenge
+  }
+  return null
+}
+
+export function normalizeMetaPhone(value) {
+  const digits = String(value || '').replace(/\D/g, '')
+  if (!digits) return ''
+  if (digits.startsWith('55')) return digits
+  return `55${digits}`
+}
+
+function getPhoneFromEntry(entry) {
+  const phoneNumber = entry?.changes?.[0]?.value?.metadata?.display_phone_number || entry?.changes?.[0]?.value?.metadata?.phone_number_id || ''
+  const from = entry?.changes?.[0]?.value?.messages?.[0]?.from || entry?.changes?.[0]?.value?.statuses?.[0]?.recipient_id || ''
+  return { phoneNumber, from }
+}
+
+function getMessageBody(entry) {
+  const message = entry?.changes?.[0]?.value?.messages?.[0]
+  if (!message) return null
+  if (message.type === 'text') return message.text?.body || null
+  if (message.type === 'image') return message.image?.caption || null
+  return null
+}
+
+async function storeIncomingMessage({ from, phoneNumber, body, messageId, raw }) {
+  const normalizedPhone = normalizePhone(normalizeMetaPhone(from))
+  const workerResult = await query('SELECT id, name FROM workers WHERE phone_hash = $1 AND whatsapp_enabled = true', [phoneFingerprint(normalizedPhone)])
+  const worker = workerResult.rows[0]
+  if (!worker) return null
+
+  const text = (body || '').trim()
+  const image = Boolean(raw?.entry?.[0]?.changes?.[0]?.value?.messages?.[0]?.type === 'image')
+
+  await query(
+    `INSERT INTO whatsapp_messages (provider_message_id, phone_number, contact_name, message_type, body, media_id, media_mime_type, media_caption, raw_payload)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (provider_message_id) DO NOTHING`,
+    [messageId, normalizedPhone.slice(-4), worker.name, image ? 'image' : 'text', text || null, image ? messageId : null, null, null, raw],
+  )
+
+  return worker
+}
+
+export async function processMetaWebhook(payload) {
+  const entry = payload?.entry?.[0]
+  if (!entry) return { processed: false }
+
+  const change = entry.changes?.[0]
+  const value = change?.value
+  if (!value) return { processed: false }
+
+  const message = value.messages?.[0]
+  const status = value.statuses?.[0]
+
+  if (message) {
+    const { phoneNumber, from } = getPhoneFromEntry({ changes: [{ value }] })
+    const body = getMessageBody({ changes: [{ value }] })
+    const worker = await storeIncomingMessage({ from, phoneNumber, body, messageId: message.id, raw: payload })
+    if (!worker) return { processed: true, stored: false }
+
+    const goals = await query(
+      `SELECT daily_goals.id FROM daily_goals JOIN team_members ON team_members.team_id = daily_goals.team_id
+       WHERE team_members.worker_id = $1 AND daily_goals.target_date = CURRENT_DATE AND daily_goals.status = 'pending'`, [worker.id],
+    )
+
+    for (const goal of goals.rows) {
+      if (message.type === 'image') {
+        await query('INSERT INTO progress_photos (daily_goal_id, photo_url, note) VALUES ($1, $2, $3)', [goal.id, `meta:${message.id}`, message.image?.caption || null])
+      } else if (['0', '1', '2'].includes(String(body || '').trim())) {
+        const statusCode = String(body).trim()
+        const statusValue = statusCode === '0' ? 'failed' : statusCode === '1' ? 'delayed' : 'completed'
+        await query(`INSERT INTO whatsapp_goal_responses (daily_goal_id, worker_id, response_code) VALUES ($1, $2, $3)
+                     ON CONFLICT (daily_goal_id, worker_id) DO UPDATE SET response_code = EXCLUDED.response_code, received_at = now()`, [goal.id, worker.id, Number(statusCode)])
+        await query('UPDATE daily_goals SET status = $1 WHERE id = $2', [statusValue, goal.id])
+      }
+    }
+
+    return { processed: true, stored: true, workerId: worker.id }
+  }
+
+  if (status) {
+    const recipientId = status.recipient_id || ''
+    const normalizedPhone = normalizePhone(normalizeMetaPhone(recipientId))
+    const workerResult = await query('SELECT id FROM workers WHERE phone_hash = $1 AND whatsapp_enabled = true', [phoneFingerprint(normalizedPhone)])
+    const worker = workerResult.rows[0]
+    if (!worker) return { processed: true, stored: false }
+
+    await query(
+      `INSERT INTO whatsapp_sends (daily_goal_id, worker_id, phone_number, status, provider_message_id, sent_at, error_message)
+       VALUES ($1, $2, $3, $4, $5, now(), NULL)
+       ON CONFLICT (daily_goal_id, worker_id) DO UPDATE
+         SET status = EXCLUDED.status, provider_message_id = EXCLUDED.provider_message_id, sent_at = now(), error_message = NULL`,
+      [null, worker.id, normalizedPhone.slice(-4), status.status || 'unknown', status.id || null],
+    )
+    return { processed: true, stored: true, workerId: worker.id }
+  }
+
+  return { processed: true, stored: false }
+}

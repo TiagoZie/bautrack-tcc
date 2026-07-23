@@ -134,6 +134,7 @@ function Dashboard({ session, setSession }) {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
   const [goalError, setGoalError] = useState('')
+  const [isSubmittingGoal, setIsSubmittingGoal] = useState(false)
   const canManage = session.user.role !== 'mason'
 
   const loadProtectedData = useCallback(async () => {
@@ -243,33 +244,64 @@ function Dashboard({ session, setSession }) {
   }, [visibleWorks])
 
   async function handleCreateGoal(event) {
-    event.preventDefault()
-    const formElement = event.currentTarget
-    setGoalError('')
+  event.preventDefault()
+  if (isSubmittingGoal) return // ignora cliques extras enquanto já está enviando
+  setIsSubmittingGoal(true)
 
-    if (!activeWork) return
+  const formElement = event.currentTarget
+  setGoalError('')
 
-    const form = new FormData(formElement)
-
-    try {
-      await apiRequest('/goals', {
-        method: 'POST',
-        token: session.token,
-        body: {
-          workId: activeWork.id,
-          teamId: form.get('teamId'),
-          title: form.get('title'),
-          description: form.get('description'),
-          targetDate: form.get('targetDate'),
-        },
-      })
-
-      formElement.reset()
-      await loadProtectedData()
-    } catch (err) {
-      setGoalError(err.message)
-    }
+  if (!activeWork) {
+    setIsSubmittingGoal(false)
+    return
   }
+
+  const form = new FormData(formElement)
+  console.log('[Meta] Iniciando criação...')
+
+  try {
+    console.log('[Meta] Enviando requisição POST /goalas')
+    const goalResponse = await apiRequest('/goals', {
+      method: 'POST',
+      token: session.token,
+      body: {
+        workId: activeWork.id,
+        teamId: form.get('teamId'),
+        title: form.get('title'),
+        description: form.get('description'),
+        targetDate: form.get('targetDate'),
+      },
+    })
+
+    console.log('[Meta] Resposta recebida:', goalResponse)
+    const goalId = goalResponse.goal?.id
+    console.log(`[Meta criada] ID: ${goalId}`)
+
+    if (goalId) {
+      try {
+        console.log(`[WhatsApp] Iniciando envio para equipe da meta ${goalId}...`)
+        const sendResult = await apiRequest(`/whatsapp/goals/${goalId}/send-to-team`, {
+          method: 'POST',
+          token: session.token,
+          body: {},
+        })
+        console.log('[WhatsApp] Resposta do envio:', sendResult)
+      } catch (err) {
+        console.error('[WhatsApp] Erro ao enviar:', err)
+      }
+    } else {
+      console.error('[Meta] Não foi possível obter o ID da meta. Response:', goalResponse)
+    }
+
+    formElement.reset()
+    await loadProtectedData()
+  } catch (err) {
+    console.error('[Meta] Erro crítico:', err)
+    setGoalError(err.message)
+  } finally {
+    setIsSubmittingGoal(false)
+  }
+}
 
   async function handleUpdateGoalStatus(goalId, status) {
     setGoalError('')
@@ -525,9 +557,9 @@ function Dashboard({ session, setSession }) {
                   Data alvo
                   <input name="targetDate" type="date" min={todayIso()} defaultValue={todayIso()} required />
                 </label>
-                <button type="submit" className="primary-button full-width">
-                  Adicionar meta
-                </button>
+                <button type="submit" className="primary-button full-width" disabled={isSubmittingGoal}>
+  {isSubmittingGoal ? 'Enviando...' : 'Adicionar meta'}
+</button>
                 {goalError ? <p className="form-error">{goalError}</p> : null}
               </form> : <p className="helper-text">Metas atribuídas à sua obra.</p>}
 

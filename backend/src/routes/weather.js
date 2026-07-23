@@ -74,14 +74,32 @@ weatherRouter.get('/', requireUser, async (req, res, next) => {
       daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max',
       forecast_days: '3',
     })
-    const response = await fetch(`https://api.open-meteo.com/v1/forecast?${params}`)
-    if (!response.ok) throw new Error(`Open-Meteo returned ${response.status}`)
-    const weather = await response.json()
-    return res.json({
-      city: req.query.city,
+
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 8_000)
+
+    try {
+      const response = await fetch(`https://api.open-meteo.com/v1/forecast?${params}`, { signal: controller.signal })
+      if (!response.ok) throw new Error(`Open-Meteo returned ${response.status}`)
+      const weather = await response.json()
+      return res.json({
+        city: req.query.city,
+        provider: 'open-meteo',
+        weather,
+        risk: calculateConstructionRisk(weather),
+      })
+    } finally {
+      clearTimeout(timeout)
+    }
+  } catch (error) {
+    const message = error.name === 'AbortError'
+      ? 'Tempo limite ao consultar o clima. Tente novamente em instantes.'
+      : error.message
+
+    return res.status(502).json({
+      error: message,
       provider: 'open-meteo',
-      weather,
-      risk: calculateConstructionRisk(weather),
+      fallback: 'Serviço de clima indisponível no momento.',
     })
-  } catch (error) { return next(error) }
+  }
 })

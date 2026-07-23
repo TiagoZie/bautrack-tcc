@@ -10,10 +10,11 @@ import { worksRouter } from './routes/works.js'
 import { expensesRouter } from './routes/expenses.js'
 import { whatsappRouter } from './routes/whatsapp.js'
 import { weatherRouter } from './routes/weather.js'
-import { apiLimiter } from './lib/rateLimit.js'
+import { apiLimiter, webhookLimiter } from './lib/rateLimit.js'
 import { teamsRouter } from './routes/teams.js'
 import { workersRouter } from './routes/workers.js'
-import { startWppConnect } from './lib/wppconnect.js'
+import { processMetaWebhook, verifyWebhookRequest } from './lib/metaWhatsapp.js'
+import { startProvider } from './lib/whatsappProvider.js'
 
 const app = express()
 const port = Number(process.env.PORT || 3333)
@@ -60,6 +61,24 @@ app.get('/health', (_req, res) => {
   res.json({ ok: true, service: 'bautrack-api' })
 })
 
+app.get('/webhooks/whatsapp', webhookLimiter, (req, res) => {
+  const challenge = verifyWebhookRequest({ query: req.query })
+  if (challenge) {
+    return res.status(200).send(challenge)
+  }
+  return res.status(403).send('Forbidden')
+})
+
+app.post('/webhooks/whatsapp', webhookLimiter, express.json({ verify: (req, _res, buffer) => { req.rawBody = buffer } }), async (req, res) => {
+  try {
+    await processMetaWebhook(req.body)
+    return res.status(200).json({ ok: true })
+  } catch (error) {
+    console.error('[Meta Webhook] Erro:', error.message)
+    return res.status(500).json({ error: 'Erro ao processar webhook' })
+  }
+})
+
 app.use('/auth', authRouter)
 app.use('/users', usersRouter)
 app.use('/works', worksRouter)
@@ -86,5 +105,5 @@ app.use((error, _req, res, _next) => {
 
 app.listen(port, () => {
   console.log(`Bautrack API running on http://127.0.0.1:${port}`)
-  startWppConnect().catch((error) => console.error('Falha ao iniciar WPPConnect:', error.message))
+  startProvider().catch((error) => console.error('Falha ao iniciar o provedor de WhatsApp:', error.message))
 })

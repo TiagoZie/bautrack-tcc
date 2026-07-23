@@ -51,16 +51,11 @@ DATABASE_URL=postgres://postgres:postgres@localhost:5434/bautrack
 JWT_SECRET=change-me-in-production
 FRONTEND_ORIGIN=http://127.0.0.1:5174
 WHATSAPP_WEBHOOK_VERIFY_TOKEN=defina-um-token-seguro
-WHATSAPP_APP_SECRET=segredo-do-app-meta
-WHATSAPP_ACCESS_TOKEN=token-de-acesso-permanente-da-meta
-WHATSAPP_PHONE_NUMBER_ID=id-do-numero-no-whatsapp-business
-WHATSAPP_GRAPH_VERSION=v22.0
+DATAFY_API_TOKEN=sk_live_...
+DATAFY_API_URL=https://cloud.datafyapi.com.br/v1/messages
 WORKER_PHONE_ENCRYPTION_KEY=uma-chave-longa-e-exclusiva-para-criptografar-telefones
-WHATSAPP_PROVIDER=wppconnect
-WPPCONNECT_AUTH_DIR=.wppconnect-auth
+WHATSAPP_PROVIDER=datafy
 WHATSAPP_TIMEZONE=America/Sao_Paulo
-WPPCONNECT_MESSAGE_DELAY_MIN_MS=8000
-WPPCONNECT_MESSAGE_DELAY_MAX_MS=15000
 
 
 ## Criar tabelas e usuarios iniciais
