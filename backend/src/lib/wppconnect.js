@@ -3,6 +3,7 @@ import path from 'node:path'
 import { create } from '@wppconnect-team/wppconnect'
 import { query } from '../db/pool.js'
 import { decryptPhone, normalizePhone, phoneFingerprint } from './workerPhone.js'
+import { buildGoalResponsePrompt, mapGoalResponseCode } from './whatsappStatus.js'
 
 let readyAt = null
 let client
@@ -47,6 +48,7 @@ async function handleIncoming(message) {
 
     const text = (message.body || '').trim()
     const image = message.type === 'image'
+    const responseText = text || message.caption || ''
     await query(
       `INSERT INTO whatsapp_messages (provider_message_id, phone_number, contact_name, message_type, body, media_id, media_mime_type, media_caption, raw_payload)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (provider_message_id) DO NOTHING`,
@@ -57,13 +59,14 @@ async function handleIncoming(message) {
        WHERE team_members.worker_id = $1 AND daily_goals.target_date = CURRENT_DATE AND daily_goals.status = 'pending'`, [worker.id],
     )
     for (const goal of goals.rows) {
+      const response = mapGoalResponseCode(responseText)
       if (image) {
         await query('INSERT INTO progress_photos (daily_goal_id, photo_url, note) VALUES ($1, $2, $3)', [goal.id, `wppconnect://${message.id}`, message.caption || null])
-      } else if (['0', '1', '2'].includes(text)) {
-        const status = text === '0' ? 'failed' : text === '1' ? 'delayed' : 'completed'
+      }
+      if (response) {
         await query(`INSERT INTO whatsapp_goal_responses (daily_goal_id, worker_id, response_code) VALUES ($1, $2, $3)
-                     ON CONFLICT (daily_goal_id, worker_id) DO UPDATE SET response_code = EXCLUDED.response_code, received_at = now()`, [goal.id, worker.id, Number(text)])
-        await query('UPDATE daily_goals SET status = $1 WHERE id = $2', [status, goal.id])
+                     ON CONFLICT (daily_goal_id, worker_id) DO UPDATE SET response_code = EXCLUDED.response_code, received_at = now()`, [goal.id, worker.id, response.responseCode])
+        await query('UPDATE daily_goals SET status = $1 WHERE id = $2', [response.status, goal.id])
       }
     }
   } catch (error) {
@@ -189,7 +192,7 @@ async function sendMorningGoals() {
   for (const goal of goals.rows) {
     const phone = decryptPhone(goal.phone_encrypted)
     try {
-      const sent = await sendText(phone, `Bom dia, Sr. ${goal.worker_name}!\nHoje, referente à obra ${goal.work_name}, a meta é: ${goal.title}.${goal.description ? `\n${goal.description}` : ''}\nEnvie uma foto do andamento até 17:15.`)
+      const sent = await sendText(phone, buildGoalResponsePrompt(goal.work_name, goal.title, goal.description))
       try {
         await query(
           `INSERT INTO whatsapp_sends (daily_goal_id, worker_id, phone_number, status, provider_message_id, sent_at, error_message)
@@ -221,10 +224,10 @@ async function sendMorningGoals() {
 }
 
 async function sendReminders() {
-  const sends = await query(`SELECT whatsapp_sends.id, daily_goals.title, workers.name, workers.phone_encrypted FROM whatsapp_sends JOIN daily_goals ON daily_goals.id = whatsapp_sends.daily_goal_id JOIN workers ON workers.id = whatsapp_sends.worker_id WHERE daily_goals.target_date = CURRENT_DATE AND daily_goals.status = 'pending' AND whatsapp_sends.status = 'sent' AND whatsapp_sends.reminder_sent_at IS NULL`)
+  const sends = await query(`SELECT whatsapp_sends.id, daily_goals.title, daily_goals.description, works.name AS work_name, workers.name, workers.phone_encrypted FROM whatsapp_sends JOIN daily_goals ON daily_goals.id = whatsapp_sends.daily_goal_id JOIN works ON works.id = daily_goals.work_id JOIN workers ON workers.id = whatsapp_sends.worker_id WHERE daily_goals.target_date = CURRENT_DATE AND daily_goals.status = 'pending' AND whatsapp_sends.status = 'sent' AND whatsapp_sends.reminder_sent_at IS NULL`)
   for (const item of sends.rows) {
     try {
-      await sendText(decryptPhone(item.phone_encrypted), `Sr. ${item.name}, como ficou a meta “${item.title}”? Responda apenas: 0 = não foi possível concluir; 1 = em atraso; 2 = concluído.`)
+      await sendText(decryptPhone(item.phone_encrypted), buildGoalResponsePrompt(item.work_name, item.title, item.description))
       await query('UPDATE whatsapp_sends SET reminder_sent_at = now() WHERE id = $1', [item.id])
     } catch { /* tenta novamente no próximo ciclo */ }
   }

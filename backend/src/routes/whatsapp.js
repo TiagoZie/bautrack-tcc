@@ -4,6 +4,7 @@ import { requireRole, requireUser } from '../lib/auth.js'
 import { whatsappSendLimiter } from '../lib/rateLimit.js'
 import { decryptPhone, normalizePhone, phoneFingerprint } from '../lib/workerPhone.js'
 import { sendText, isConnected } from '../lib/whatsappProvider.js'
+import { buildGoalResponsePrompt } from '../lib/whatsappStatus.js'
 
 export const whatsappRouter = Router()
 
@@ -38,7 +39,7 @@ whatsappRouter.post('/goals/:goalId/send', requireUser, requireRole('admin', 'si
     }
     const workerData = worker.rows[0]
     const decrypted = decryptPhone(workerData.phone_encrypted)
-    const text = `Meta da obra ${item.work_name}\n${item.title}\nPrazo: ${item.target_date}${item.description ? `\n${item.description}` : ''}`
+    const text = buildGoalResponsePrompt(item.work_name, item.title, item.description)
     console.log(`[WhatsApp] Enviando para ${decrypted}: ${text.substring(0, 50)}...`)
     try {
       const result = await sendText(decrypted, text)
@@ -79,18 +80,17 @@ whatsappRouter.post('/goals/:goalId/send-to-team', requireUser, requireRole('adm
     if (!goal.rows[0]) return res.status(404).json({ error: 'Meta não encontrada.' })
     if (req.user.role === 'site_manager' && goal.rows[0].manager_id !== req.user.id) return res.status(403).json({ error: 'Você só pode enviar metas das suas obras.' })
     const item = goal.rows[0]
-    
-    // Buscar todos os pedreiros da equipe
+
     const workers = await query(
       `SELECT workers.id, workers.name, workers.phone_encrypted
        FROM team_members JOIN workers ON workers.id = team_members.worker_id
        WHERE team_members.team_id = $1 AND workers.worker_type = 'mason' AND workers.whatsapp_enabled = true`,
       [item.team_id],
     )
-    
-    const text = `Meta da obra ${item.work_name}\n${item.title}\nPrazo: ${item.target_date}${item.description ? `\n${item.description}` : ''}`
+
+    const text = buildGoalResponsePrompt(item.work_name, item.title, item.description)
     const results = { sent: 0, failed: 0, errors: [] }
-    
+
     for (const worker of workers.rows) {
       const decrypted = decryptPhone(worker.phone_encrypted)
       console.log(`[WhatsApp] Enviando para ${worker.name} (${decrypted}): ${text.substring(0, 50)}...`)
@@ -117,7 +117,7 @@ whatsappRouter.post('/goals/:goalId/send-to-team', requireUser, requireRole('adm
         results.errors.push({ worker: worker.name, error: error.message })
       }
     }
-    
+
     return res.status(201).json({ sent: results.sent, failed: results.failed, errors: results.errors, provider: 'wppconnect' })
   } catch (error) { return next(error) }
 })

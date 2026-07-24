@@ -8,6 +8,7 @@ EXCEPTION
 END $$;
 
 
+
 CREATE TABLE IF NOT EXISTS users (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 
@@ -348,6 +349,14 @@ CREATE TABLE IF NOT EXISTS material_price_checks (
   checked_at TIMESTAMPTZ DEFAULT now()
 );
 
+ALTER TABLE whatsapp_goal_responses ALTER COLUMN response_code DROP NOT NULL;
+ALTER TABLE whatsapp_goal_responses DROP CONSTRAINT IF EXISTS whatsapp_goal_responses_response_code_check;
+ALTER TABLE whatsapp_goal_responses ADD CONSTRAINT whatsapp_goal_responses_response_code_check
+  CHECK (response_code IN (1, 2, 3));
+
+ALTER TABLE daily_goals DROP CONSTRAINT IF EXISTS daily_goals_status_check;
+ALTER TABLE daily_goals ADD CONSTRAINT daily_goals_status_check
+  CHECK (status IN ('pending', 'completed', 'delayed', 'failed', 'under_review'));
 
 
 CREATE INDEX IF NOT EXISTS workers_phone_idx

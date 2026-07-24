@@ -2,6 +2,7 @@ import 'dotenv/config'
 import cors from 'cors'
 import express from 'express'
 import helmet from 'helmet'
+import path from 'path'
 import { accessCodesRouter } from './routes/accessCodes.js'
 import { authRouter } from './routes/auth.js'
 import { goalsRouter } from './routes/goals.js'
@@ -15,6 +16,7 @@ import { teamsRouter } from './routes/teams.js'
 import { workersRouter } from './routes/workers.js'
 import { processMetaWebhook, verifyWebhookRequest } from './lib/metaWhatsapp.js'
 import { startProvider } from './lib/whatsappProvider.js'
+
 
 const app = express()
 const port = Number(process.env.PORT || 3333)
@@ -56,6 +58,7 @@ app.disable('x-powered-by')
 app.use(helmet())
 app.use(express.json({ limit: '2mb', verify: (req, _res, buffer) => { req.rawBody = buffer } }))
 app.use(apiLimiter)
+app.use('/uploads', express.static(path.resolve(process.cwd(), 'uploads')))
 
 app.get('/health', (_req, res) => {
   res.json({ ok: true, service: 'bautrack-api' })

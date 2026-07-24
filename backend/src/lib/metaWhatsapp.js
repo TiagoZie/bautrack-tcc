@@ -1,5 +1,8 @@
 import { query } from '../db/pool.js'
 import { decryptPhone, normalizePhone, phoneFingerprint } from './workerPhone.js'
+import { buildGoalResponsePrompt, mapGoalResponseCode } from './whatsappStatus.js'
+import { downloadMedia } from './whatsappProvider.js'
+import { savePhotoBuffer } from './mediaStorage.js'
 
 function getVerifyToken(env = process.env) {
   return env.WHATSAPP_WEBHOOK_VERIFY_TOKEN || ''
@@ -74,14 +77,25 @@ export async function processMetaWebhook(payload) {
     )
 
     for (const goal of goals.rows) {
+      const response = mapGoalResponseCode(body || message.image?.caption || '')
+
       if (message.type === 'image') {
-        await query('INSERT INTO progress_photos (daily_goal_id, photo_url, note) VALUES ($1, $2, $3)', [goal.id, `meta:${message.id}`, message.image?.caption || null])
-      } else if (['0', '1', '2'].includes(String(body || '').trim())) {
-        const statusCode = String(body).trim()
-        const statusValue = statusCode === '0' ? 'failed' : statusCode === '1' ? 'delayed' : 'completed'
+        try {
+          const { buffer, mimeType } = await downloadMedia(message.image.id)
+          const photoUrl = await savePhotoBuffer(buffer, mimeType)
+          await query('INSERT INTO progress_photos (daily_goal_id, photo_url, note) VALUES ($1, $2, $3)', [goal.id, photoUrl, message.image?.caption || null])
+          // Só marca "em análise" se a meta ainda estava pendente — não sobrescreve
+          // um status que já tenha sido atualizado por uma confirmação de texto.
+          await query(`UPDATE daily_goals SET status = 'under_review' WHERE id = $1 AND status = 'pending'`, [goal.id])
+        } catch (error) {
+          console.error(`[Meta Webhook] Erro ao baixar foto ${message.image.id} da meta ${goal.id}:`, error.message)
+        }
+      }
+
+      if (response) {
         await query(`INSERT INTO whatsapp_goal_responses (daily_goal_id, worker_id, response_code) VALUES ($1, $2, $3)
-                     ON CONFLICT (daily_goal_id, worker_id) DO UPDATE SET response_code = EXCLUDED.response_code, received_at = now()`, [goal.id, worker.id, Number(statusCode)])
-        await query('UPDATE daily_goals SET status = $1 WHERE id = $2', [statusValue, goal.id])
+                     ON CONFLICT (daily_goal_id, worker_id) DO UPDATE SET response_code = EXCLUDED.response_code, received_at = now()`, [goal.id, worker.id, response.responseCode])
+        await query('UPDATE daily_goals SET status = $1 WHERE id = $2', [response.status, goal.id])
       }
     }
 
