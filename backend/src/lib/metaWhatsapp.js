@@ -27,6 +27,20 @@ export function verifyWebhookSignature({ rawBody, signature, env = process.env }
   return received.length === expectedBuffer.length && timingSafeEqual(received, expectedBuffer)
 }
 
+// Alguns intermediários compatíveis com a Cloud API, como a Datafy, não
+// encaminham o header x-hub-signature-256. A aceitação sem assinatura precisa
+// ser uma escolha explícita no ambiente, nunca o comportamento padrão.
+export function allowsUnsignedWebhook(env = process.env) {
+  return env.WHATSAPP_WEBHOOK_ALLOW_UNSIGNED === 'true'
+}
+
+export function verifyIncomingWebhook({ rawBody, signature, env = process.env } = {}) {
+  // Se o provedor enviou uma assinatura, ela sempre precisa ser válida. A flag
+  // abaixo só cobre provedores que comprovadamente não enviam esse header.
+  if (signature) return verifyWebhookSignature({ rawBody, signature, env })
+  return allowsUnsignedWebhook(env)
+}
+
 export function normalizeMetaPhone(value) {
   const digits = String(value || '').replace(/\D/g, '')
   if (!digits) return ''

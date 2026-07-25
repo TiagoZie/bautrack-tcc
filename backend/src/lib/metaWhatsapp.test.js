@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHmac } from 'crypto'
-import { normalizeMetaPhone, verifyWebhookRequest, verifyWebhookSignature } from './metaWhatsapp.js'
+import { normalizeMetaPhone, verifyIncomingWebhook, verifyWebhookRequest, verifyWebhookSignature } from './metaWhatsapp.js'
 
 test('verifyWebhookRequest returns the challenge when token matches', () => {
   const result = verifyWebhookRequest({
@@ -28,4 +28,15 @@ test('verifyWebhookSignature accepts only a valid Meta signature', () => {
 
   assert.equal(verifyWebhookSignature({ rawBody, signature, env: { WHATSAPP_APP_SECRET: secret } }), true)
   assert.equal(verifyWebhookSignature({ rawBody, signature: 'sha256=invalid', env: { WHATSAPP_APP_SECRET: secret } }), false)
+})
+
+test('verifyIncomingWebhook allows an unsigned webhook only when explicitly enabled', () => {
+  const rawBody = Buffer.from('{"object":"whatsapp_business_account"}')
+
+  assert.equal(verifyIncomingWebhook({ rawBody, env: {} }), false)
+  assert.equal(verifyIncomingWebhook({ rawBody, env: { WHATSAPP_WEBHOOK_ALLOW_UNSIGNED: 'true' } }), true)
+  assert.equal(
+    verifyIncomingWebhook({ rawBody, signature: 'sha256=invalid', env: { WHATSAPP_WEBHOOK_ALLOW_UNSIGNED: 'true' } }),
+    false,
+  )
 })

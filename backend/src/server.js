@@ -14,7 +14,7 @@ import { weatherRouter } from './routes/weather.js'
 import { apiLimiter, webhookLimiter } from './lib/rateLimit.js'
 import { teamsRouter } from './routes/teams.js'
 import { workersRouter } from './routes/workers.js'
-import { processMetaWebhook, verifyWebhookRequest, verifyWebhookSignature } from './lib/metaWhatsapp.js'
+import { allowsUnsignedWebhook, processMetaWebhook, verifyIncomingWebhook, verifyWebhookRequest } from './lib/metaWhatsapp.js'
 
 
 const app = express()
@@ -25,7 +25,7 @@ if (!process.env.DATABASE_URL || !frontendOrigin) {
   throw new Error('DATABASE_URL and FRONTEND_ORIGIN environment variables are required.')
 }
 
-if (process.env.NODE_ENV === 'production' && !process.env.WHATSAPP_APP_SECRET) {
+if (process.env.NODE_ENV === 'production' && !process.env.WHATSAPP_APP_SECRET && !allowsUnsignedWebhook()) {
   throw new Error('WHATSAPP_APP_SECRET is required in production to verify WhatsApp webhooks.')
 }
 
@@ -80,8 +80,7 @@ function verifyWhatsappWebhook(req, res) {
 
 async function receiveWhatsappWebhook(req, res) {
   console.log("Provider:", process.env.WHATSAPP_PROVIDER)
-  console.log("Signature:", req.get("x-hub-signature-256"))
-  if (!verifyWebhookSignature({ rawBody: req.rawBody, signature: req.get('x-hub-signature-256') })) {
+  if (!verifyIncomingWebhook({ rawBody: req.rawBody, signature: req.get('x-hub-signature-256') })) {
     return res.status(403).json({ error: 'Invalid webhook signature.' })
   }
 

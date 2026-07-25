@@ -51,6 +51,7 @@ DATABASE_URL=postgres://postgres:postgres@localhost:5434/bautrack
 JWT_SECRET=change-me-in-production
 FRONTEND_ORIGIN=http://127.0.0.1:5174
 WHATSAPP_WEBHOOK_VERIFY_TOKEN=defina-um-token-seguro
+WHATSAPP_WEBHOOK_ALLOW_UNSIGNED=false
 DATAFY_API_TOKEN=sk_live_...
 DATAFY_API_URL=https://cloud.datafyapi.com.br/v1/messages
 WHATSAPP_MEDIA_ACCESS_TOKEN=token-da-api-oficial-da-meta-para-baixar-fotos

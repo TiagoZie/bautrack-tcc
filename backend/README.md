@@ -37,4 +37,4 @@ http://127.0.0.1:8080
 
 ## Receber mensagens do WhatsApp
 
-O backend expõe `GET` e `POST /webhooks/whatsapp`, compatíveis com a verificação do webhook. Configure `WHATSAPP_WEBHOOK_VERIFY_TOKEN`, `DATAFY_API_TOKEN` e, opcionalmente, `DATAFY_API_URL` no `backend/.env`, além da URL pública HTTPS `https://seu-dominio/webhooks/whatsapp` no painel do provedor. Mensagens recebidas são registradas em `whatsapp_messages`; metas podem ser enviadas por `POST /whatsapp/goals/:goalId/send` com o número de destino.
+O backend expõe `GET` e `POST /webhooks/whatsapp`, compatíveis com a verificação do webhook. Configure `WHATSAPP_WEBHOOK_VERIFY_TOKEN`, `DATAFY_API_TOKEN` e, opcionalmente, `DATAFY_API_URL` no `backend/.env`, além da URL pública HTTPS `https://seu-dominio/webhooks/whatsapp` no painel do provedor. Mensagens recebidas são registradas em `whatsapp_messages`; metas podem ser enviadas por `POST /whatsapp/goals/:goalId/send` com o número de destino. Se o provedor não encaminhar `x-hub-signature-256`, defina explicitamente `WHATSAPP_WEBHOOK_ALLOW_UNSIGNED=true` no ambiente de produção; mantenha o valor `false` para a API direta da Meta.
