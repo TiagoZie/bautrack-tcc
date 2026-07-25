@@ -171,5 +171,3 @@ export async function processMetaWebhook(payload) {
 
   return { processed: true, stored: false }
 }
-console.log("Provider:", process.env.WHATSAPP_PROVIDER)
-console.log("Signature:", req.get("x-hub-signature-256"))

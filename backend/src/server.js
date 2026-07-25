@@ -79,6 +79,8 @@ function verifyWhatsappWebhook(req, res) {
 }
 
 async function receiveWhatsappWebhook(req, res) {
+  console.log("Provider:", process.env.WHATSAPP_PROVIDER)
+  console.log("Signature:", req.get("x-hub-signature-256"))
   if (!verifyWebhookSignature({ rawBody: req.rawBody, signature: req.get('x-hub-signature-256') })) {
     return res.status(403).json({ error: 'Invalid webhook signature.' })
   }
