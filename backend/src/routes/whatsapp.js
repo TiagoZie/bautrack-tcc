@@ -10,7 +10,7 @@ export const whatsappRouter = Router()
 
 whatsappRouter.post('/goals/:goalId/send', requireUser, requireRole('admin', 'site_manager'), whatsappSendLimiter, async (req, res, next) => {
   try {
-    console.log(`[WhatsApp] Enviando meta ${req.params.goalId} para ${req.body.to}`)
+    console.log(`[WhatsApp] Enviando meta ${req.params.goalId} para um destinatário.`)
     if (!isConnected()) {
       console.error('[WhatsApp] Não conectado')
       return res.status(503).json({ error: 'WhatsApp não está conectado. Aguarde a conexão e tente novamente.' })
@@ -26,7 +26,7 @@ whatsappRouter.post('/goals/:goalId/send', requireUser, requireRole('admin', 'si
     if (req.user.role === 'site_manager' && goal.rows[0].manager_id !== req.user.id) return res.status(403).json({ error: 'Você só pode enviar metas das suas obras.' })
     const item = goal.rows[0]
     const phone = normalizePhone(to)
-    console.log(`[WhatsApp] Procurando worker: team_id=${item.team_id}, phone=${phone}`)
+    console.log(`[WhatsApp] Procurando trabalhador para a equipe ${item.team_id}.`)
     const worker = await query(
       `SELECT workers.id, workers.name, workers.phone_encrypted
        FROM team_members JOIN workers ON workers.id = team_members.worker_id
@@ -40,7 +40,7 @@ whatsappRouter.post('/goals/:goalId/send', requireUser, requireRole('admin', 'si
     const workerData = worker.rows[0]
     const decrypted = decryptPhone(workerData.phone_encrypted)
     const text = buildGoalResponsePrompt(item.work_name, item.title, item.description)
-    console.log(`[WhatsApp] Enviando para ${decrypted}: ${text.substring(0, 50)}...`)
+    console.log('[WhatsApp] Enviando mensagem para trabalhador.')
     try {
       const result = await sendText(decrypted, text)
       console.log(`[WhatsApp] Enviado com sucesso: ${result?.id}`)
@@ -51,7 +51,7 @@ whatsappRouter.post('/goals/:goalId/send', requireUser, requireRole('admin', 'si
            SET status = 'sent', provider_message_id = EXCLUDED.provider_message_id, sent_at = now(), error_message = NULL`,
         [req.params.goalId, workerData.id, decrypted.slice(-4), result?.id || null],
       )
-      return res.status(201).json({ sent: true, provider: 'wppconnect' })
+      return res.status(201).json({ sent: true, provider: 'datafy' })
     } catch (error) {
       console.error(`[WhatsApp] Erro ao enviar: ${error.message}`)
       await query(
@@ -93,7 +93,7 @@ whatsappRouter.post('/goals/:goalId/send-to-team', requireUser, requireRole('adm
 
     for (const worker of workers.rows) {
       const decrypted = decryptPhone(worker.phone_encrypted)
-      console.log(`[WhatsApp] Enviando para ${worker.name} (${decrypted}): ${text.substring(0, 50)}...`)
+      console.log('[WhatsApp] Enviando mensagem para trabalhador da equipe.')
       try {
         const result = await sendText(decrypted, text)
         console.log(`[WhatsApp] Enviado com sucesso para ${worker.name}: ${result?.id}`)
@@ -106,7 +106,7 @@ whatsappRouter.post('/goals/:goalId/send-to-team', requireUser, requireRole('adm
         )
         results.sent++
       } catch (error) {
-        console.error(`[WhatsApp] Erro ao enviar para ${worker.name} (${decrypted}): ${error.message}`)
+        console.error(`[WhatsApp] Erro ao enviar para trabalhador: ${error.message}`)
         await query(
           `INSERT INTO whatsapp_sends (daily_goal_id, worker_id, phone_number, status, error_message)
            VALUES ($1, $2, $3, 'failed', $4)
@@ -118,6 +118,6 @@ whatsappRouter.post('/goals/:goalId/send-to-team', requireUser, requireRole('adm
       }
     }
 
-    return res.status(201).json({ sent: results.sent, failed: results.failed, errors: results.errors, provider: 'wppconnect' })
+    return res.status(201).json({ sent: results.sent, failed: results.failed, errors: results.errors, provider: 'datafy' })
   } catch (error) { return next(error) }
 })

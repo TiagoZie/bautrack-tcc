@@ -9,7 +9,6 @@
     "db:setup": "node src/db/setup.js"
   },
   "dependencies": {
-    "@wppconnect-team/wppconnect": "^2.2.3",
     "bcryptjs": "^3.0.2",
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",

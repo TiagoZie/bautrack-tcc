@@ -29,7 +29,30 @@ goalsRouter.get('/', requireUser, async (req, res, next) => {
           daily_goals.target_date,
           daily_goals.status,
           daily_goals.created_at,
-          works.name AS work_name
+          works.name AS work_name,
+          COALESCE(
+            (
+              SELECT json_agg(photo ORDER BY photo.created_at DESC)
+              FROM (
+                SELECT id, photo_url, note, created_at
+                FROM progress_photos
+                WHERE daily_goal_id = daily_goals.id
+              ) photo
+            ),
+            '[]'::json
+          ) AS photos,
+          COALESCE(
+            (
+              SELECT json_agg(response ORDER BY response.received_at DESC)
+              FROM (
+                SELECT whatsapp_goal_responses.response_code, whatsapp_goal_responses.received_at, workers.name AS worker_name
+                FROM whatsapp_goal_responses
+                JOIN workers ON workers.id = whatsapp_goal_responses.worker_id
+                WHERE whatsapp_goal_responses.daily_goal_id = daily_goals.id
+              ) response
+            ),
+            '[]'::json
+          ) AS whatsapp_responses
         FROM daily_goals
         JOIN works ON works.id = daily_goals.work_id
         ${where}
@@ -74,9 +97,38 @@ goalsRouter.post('/', requireUser, async (req, res, next) => {
       return res.status(403).json({ error: 'You can only create goals for your own works.' })
     }
 
-    const team = await query('SELECT id FROM teams WHERE id = $1', [teamId])
+    const team = await query(
+      req.user.role === 'admin'
+        ? 'SELECT id FROM teams WHERE id = $1'
+        : `SELECT id FROM teams WHERE id = $1 AND (created_by = $2 OR EXISTS (
+            SELECT 1 FROM work_teams
+            JOIN works ON works.id = work_teams.work_id
+            WHERE work_teams.team_id = teams.id AND works.manager_id = $2
+          ))`,
+      req.user.role === 'admin' ? [teamId] : [teamId, req.user.id],
+    )
     if (!team.rows[0]) {
       return res.status(404).json({ error: 'Equipe não encontrada.' })
+    }
+
+    // Uma resposta simples no WhatsApp (1, 2 ou 3) só pode se referir a uma
+    // meta por vez. Aguarde a confirmação da meta anterior antes de enviar outra
+    // para a mesma equipe, mesmo que ela esteja vinculada a outra obra.
+    const openGoal = await query(
+      `SELECT daily_goals.title, works.name AS work_name
+       FROM daily_goals
+       JOIN works ON works.id = daily_goals.work_id
+       WHERE daily_goals.team_id = $1
+         AND daily_goals.status IN ('pending', 'under_review')
+       ORDER BY daily_goals.created_at DESC
+       LIMIT 1`,
+      [teamId],
+    )
+
+    if (openGoal.rows[0]) {
+      return res.status(409).json({
+        error: `A equipe já possui a meta “${openGoal.rows[0].title}” da obra ${openGoal.rows[0].work_name} aguardando confirmação.`,
+      })
     }
 
     // Ao selecionar uma equipe na meta ela passa a fazer parte da obra.

@@ -6,6 +6,16 @@ export const worksRouter = Router()
 
 worksRouter.use(requireUser)
 
+async function canManageWork(user, workId) {
+  const result = await query(
+    user.role === 'admin'
+      ? 'SELECT id FROM works WHERE id = $1'
+      : 'SELECT id FROM works WHERE id = $1 AND manager_id = $2',
+    user.role === 'admin' ? [workId] : [workId, user.id],
+  )
+  return Boolean(result.rows[0])
+}
+
 
 // listar obras
 worksRouter.get('/', async (req, res, next) => {
@@ -87,6 +97,11 @@ worksRouter.post('/', requireRole('admin','site_manager'), async(req,res,next)=>
       budgetCents,
       teamIds = [],
     } = req.body
+    const assignedManagerId = req.user.role === 'site_manager' ? req.user.id : managerId
+
+    if (req.user.role === 'site_manager' && managerId && managerId !== req.user.id) {
+      return res.status(403).json({ error: 'Você só pode criar obras para si mesmo.' })
+    }
 
 
 
@@ -109,7 +124,7 @@ worksRouter.post('/', requireRole('admin','site_manager'), async(req,res,next)=>
 
 
 
-    if(managerId){
+    if(assignedManagerId){
 
       const manager = await client.query(
         `
@@ -118,7 +133,7 @@ worksRouter.post('/', requireRole('admin','site_manager'), async(req,res,next)=>
         WHERE id=$1
         AND role='site_manager'
         `,
-        [managerId]
+        [assignedManagerId]
       )
 
 
@@ -164,7 +179,7 @@ worksRouter.post('/', requireRole('admin','site_manager'), async(req,res,next)=>
         name,
         address || null,
         city,
-        managerId || null,
+        assignedManagerId || null,
         stage || null,
         progress ?? null,
         deadline || null,
@@ -187,10 +202,9 @@ worksRouter.post('/', requireRole('admin','site_manager'), async(req,res,next)=>
         SELECT id
         FROM teams
         WHERE id = ANY($1::uuid[])
+        ${req.user.role === 'site_manager' ? 'AND created_by = $2' : ''}
         `,
-        [
-          teamIds
-        ]
+        req.user.role === 'site_manager' ? [teamIds, req.user.id] : [teamIds],
       )
 
 
@@ -261,6 +275,10 @@ worksRouter.get('/:workId/team', requireRole('admin','site_manager'), async(req,
   try {
 
 
+    if (!(await canManageWork(req.user, req.params.workId))) {
+      return res.status(403).json({ error: 'Você não tem acesso a esta obra.' })
+    }
+
     const result = await query(
       `
       SELECT
@@ -305,6 +323,9 @@ worksRouter.get('/:workId/team', requireRole('admin','site_manager'), async(req,
 
 worksRouter.get('/:workId/teams', requireRole('admin', 'site_manager'), async (req, res, next) => {
   try {
+    if (!(await canManageWork(req.user, req.params.workId))) {
+      return res.status(403).json({ error: 'Você não tem acesso a esta obra.' })
+    }
     const result = await query(
       `SELECT teams.id, teams.name, COUNT(team_members.worker_id)::INTEGER AS members_count
        FROM work_teams
@@ -324,12 +345,15 @@ worksRouter.post('/:workId/teams', requireRole('admin', 'site_manager'), async (
     const { teamId } = req.body
     if (!teamId) return res.status(400).json({ error: 'Selecione uma equipe.' })
 
-    const work = await query('SELECT id, manager_id FROM works WHERE id = $1', [req.params.workId])
-    if (!work.rows[0]) return res.status(404).json({ error: 'Obra não encontrada.' })
-    if (req.user.role === 'site_manager' && work.rows[0].manager_id !== req.user.id) {
+    if (!(await canManageWork(req.user, req.params.workId))) {
       return res.status(403).json({ error: 'Você só pode alterar suas próprias obras.' })
     }
-    const team = await query('SELECT id, name FROM teams WHERE id = $1', [teamId])
+    const team = await query(
+      req.user.role === 'admin'
+        ? 'SELECT id, name FROM teams WHERE id = $1'
+        : 'SELECT id, name FROM teams WHERE id = $1 AND created_by = $2',
+      req.user.role === 'admin' ? [teamId] : [teamId, req.user.id],
+    )
     if (!team.rows[0]) return res.status(404).json({ error: 'Equipe não encontrada.' })
     await query('INSERT INTO work_teams (work_id, team_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [req.params.workId, teamId])
     return res.status(201).json({ team: team.rows[0] })

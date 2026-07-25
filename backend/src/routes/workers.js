@@ -7,8 +7,17 @@ import { encryptPhone, normalizePhone, phoneFingerprint } from '../lib/workerPho
 export const workersRouter = Router()
 workersRouter.use(requireUser)
 
-workersRouter.get('/', requireRole('admin', 'site_manager'), async (_req, res, next) => {
+workersRouter.get('/', requireRole('admin', 'site_manager'), async (req, res, next) => {
   try {
+    const params = req.user.role === 'site_manager' ? [req.user.id] : []
+    const where = req.user.role === 'site_manager'
+      ? `WHERE workers.created_by = $1 OR EXISTS (
+          SELECT 1 FROM team_members tm
+          JOIN work_teams wt ON wt.team_id = tm.team_id
+          JOIN works ON works.id = wt.work_id
+          WHERE tm.worker_id = workers.id AND works.manager_id = $1
+        )`
+      : ''
     const result = await query(
       `SELECT workers.id, workers.name, workers.worker_type, workers.phone_last4,
               workers.whatsapp_enabled, workers.created_at,
@@ -16,8 +25,10 @@ workersRouter.get('/', requireRole('admin', 'site_manager'), async (_req, res, n
        FROM workers
        LEFT JOIN team_members ON team_members.worker_id = workers.id
        LEFT JOIN teams ON teams.id = team_members.team_id
+       ${where}
        GROUP BY workers.id
        ORDER BY workers.name`,
+      params,
     )
     return res.json({ workers: result.rows })
   } catch (error) { return next(error) }
@@ -36,7 +47,12 @@ workersRouter.post('/', requireRole('admin', 'site_manager'), async (req, res, n
 
     await client.query('BEGIN')
     if (uniqueTeamIds.length) {
-      const teams = await client.query('SELECT id FROM teams WHERE id = ANY($1::uuid[])', [uniqueTeamIds])
+      const teams = await client.query(
+        req.user.role === 'admin'
+          ? 'SELECT id FROM teams WHERE id = ANY($1::uuid[])'
+          : 'SELECT id FROM teams WHERE id = ANY($1::uuid[]) AND created_by = $2',
+        req.user.role === 'admin' ? [uniqueTeamIds] : [uniqueTeamIds, req.user.id],
+      )
       if (teams.rowCount !== uniqueTeamIds.length) {
         await client.query('ROLLBACK')
         return res.status(400).json({ error: 'Uma ou mais equipes não existem.' })
@@ -67,7 +83,12 @@ workersRouter.post('/', requireRole('admin', 'site_manager'), async (req, res, n
 
 workersRouter.delete('/:workerId', requireRole('admin', 'site_manager'), async (req, res, next) => {
   try {
-    const result = await query('DELETE FROM workers WHERE id = $1 RETURNING id, name', [req.params.workerId])
+    const result = await query(
+      req.user.role === 'admin'
+        ? 'DELETE FROM workers WHERE id = $1 RETURNING id, name'
+        : 'DELETE FROM workers WHERE id = $1 AND created_by = $2 RETURNING id, name',
+      req.user.role === 'admin' ? [req.params.workerId] : [req.params.workerId, req.user.id],
+    )
     if (!result.rows[0]) return res.status(404).json({ error: 'Trabalhador não encontrado.' })
     return res.json({ deletedWorker: result.rows[0] })
   } catch (error) { return next(error) }

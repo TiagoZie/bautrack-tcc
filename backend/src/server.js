@@ -14,8 +14,7 @@ import { weatherRouter } from './routes/weather.js'
 import { apiLimiter, webhookLimiter } from './lib/rateLimit.js'
 import { teamsRouter } from './routes/teams.js'
 import { workersRouter } from './routes/workers.js'
-import { processMetaWebhook, verifyWebhookRequest } from './lib/metaWhatsapp.js'
-import { startProvider } from './lib/whatsappProvider.js'
+import { processMetaWebhook, verifyWebhookRequest, verifyWebhookSignature } from './lib/metaWhatsapp.js'
 
 
 const app = express()
@@ -26,31 +25,29 @@ if (!process.env.DATABASE_URL || !frontendOrigin) {
   throw new Error('DATABASE_URL and FRONTEND_ORIGIN environment variables are required.')
 }
 
-console.log("CORS liberado para:", frontendOrigin)
+if (process.env.NODE_ENV === 'production' && !process.env.WHATSAPP_APP_SECRET) {
+  throw new Error('WHATSAPP_APP_SECRET is required in production to verify WhatsApp webhooks.')
+}
+
+const allowedOrigins = frontendOrigin.split(',').map((origin) => origin.trim()).filter(Boolean)
 
 // Enable only when the deployment sits behind one trusted reverse proxy.
 if (process.env.TRUST_PROXY === '1') {
   app.set('trust proxy', 1)
 }
 
-const allowedOrigins = [
-  'http://localhost:5173', //REMOver NA PRODUçÂo!!!!!!
-  'http://127.0.0.1:5173', //REMOver NA PRODUçÂo!!!!!!
-  'https://bautrack.com.br',
-  'https://www.bautrack.com.br',
-  'https://bautrack-tcc.vercel.app',
-]
-
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || allowedOrigins.includes(origin)) {
+      if (!origin) {
+        callback(null, false)
+      } else if (allowedOrigins.includes(origin)) {
         callback(null, true)
       } else {
         callback(new Error('Not allowed by CORS'))
       }
     },
-    credentials: true,
+    credentials: false,
   }),
 )
 
@@ -64,23 +61,33 @@ app.get('/health', (_req, res) => {
   res.json({ ok: true, service: 'bautrack-api' })
 })
 
-app.get('/webhooks/whatsapp', webhookLimiter, (req, res) => {
+const whatsappWebhookPaths = ['/webhooks/whatsapp', '/whatsapp/webhook']
+
+function verifyWhatsappWebhook(req, res) {
   const challenge = verifyWebhookRequest({ query: req.query })
   if (challenge) {
     return res.status(200).send(challenge)
   }
   return res.status(403).send('Forbidden')
-})
+}
 
-app.post('/webhooks/whatsapp', webhookLimiter, express.json({ verify: (req, _res, buffer) => { req.rawBody = buffer } }), async (req, res) => {
+async function receiveWhatsappWebhook(req, res) {
+  if (!verifyWebhookSignature({ rawBody: req.rawBody, signature: req.get('x-hub-signature-256') })) {
+    return res.status(403).json({ error: 'Invalid webhook signature.' })
+  }
+
   try {
-    await processMetaWebhook(req.body)
+    const result = await processMetaWebhook(req.body)
+    console.log(`[WhatsApp Webhook] Evento processado: ${result.stored ? 'associado' : `sem associação (${result.reason || 'evento de entrega'})`}${result.goalId ? ` · meta ${result.goalId}` : ''}`)
     return res.status(200).json({ ok: true })
   } catch (error) {
     console.error('[Meta Webhook] Erro:', error.message)
     return res.status(500).json({ error: 'Erro ao processar webhook' })
   }
-})
+}
+
+app.get(whatsappWebhookPaths, webhookLimiter, verifyWhatsappWebhook)
+app.post(whatsappWebhookPaths, webhookLimiter, receiveWhatsappWebhook)
 
 app.use('/auth', authRouter)
 app.use('/users', usersRouter)
@@ -108,5 +115,4 @@ app.use((error, _req, res, _next) => {
 
 app.listen(port, () => {
   console.log(`Bautrack API running on http://127.0.0.1:${port}`)
-  startProvider().catch((error) => console.error('Falha ao iniciar o provedor de WhatsApp:', error.message))
 })

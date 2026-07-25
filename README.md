@@ -53,8 +53,8 @@ FRONTEND_ORIGIN=http://127.0.0.1:5174
 WHATSAPP_WEBHOOK_VERIFY_TOKEN=defina-um-token-seguro
 DATAFY_API_TOKEN=sk_live_...
 DATAFY_API_URL=https://cloud.datafyapi.com.br/v1/messages
+WHATSAPP_MEDIA_ACCESS_TOKEN=token-da-api-oficial-da-meta-para-baixar-fotos
 WORKER_PHONE_ENCRYPTION_KEY=uma-chave-longa-e-exclusiva-para-criptografar-telefones
-WHATSAPP_PROVIDER=datafy
 WHATSAPP_TIMEZONE=America/Sao_Paulo
 
 
@@ -106,21 +106,12 @@ Abra a URL que o Vite mostrar, normalmente:
 
 http://127.0.0.1:5173
 
-## WhatsApp
-
-Com `WHATSAPP_PROVIDER=wppconnect`, o backend mostra um QR no terminal no primeiro
-início. Após conectar a conta, as metas do dia são enviadas aos **pedreiros** da
-equipe às 07:00 (ou assim que o serviço iniciar depois desse horário). Às 17:00
-é enviado o pedido de resposta: `0` não foi possível concluir, `1` em atraso e
-`2` concluído. Fotos recebidas são registradas como evidência da meta.
+## WhatsApp (Datafy / API oficial)
 
 O WhatsApp aceito no cadastro deve estar no formato `55DDDNUMERO`. O telefone
 é criptografado no banco; a API usa uma impressão criptográfica para aceitar
 somente mensagens dos números cadastrados na equipe responsável pela meta.
 
-As rotas Graph abaixo são legadas e só funcionam caso as credenciais da API oficial
-tenham sido configuradas.
-
-O backend recebe mensagens da API do WhatsApp Business em `GET` e `POST /whatsapp/webhook`. Configure uma URL HTTPS pública (`https://seu-dominio/whatsapp/webhook`) na Meta e defina as variáveis acima no `backend/.env`. Textos, fotos, vídeos e documentos recebidos são registrados em `whatsapp_messages`; as fotos são acessíveis pelo backend em `GET /whatsapp/media/:mediaId` para usuários autenticados.
+O backend recebe mensagens da API oficial do WhatsApp Business em `GET` e `POST /webhooks/whatsapp`. Configure uma URL HTTPS pública (`https://seu-dominio/webhooks/whatsapp`) na Datafy/Meta e defina as variáveis acima no `backend/.env`. As fotos recebidas são baixadas e exibidas nas metas correspondentes.
 
 Para enviar uma meta, use `POST /whatsapp/goals/:goalId/send` autenticado, com `{ "to": "5542..." }`. Mensagens de texto proativas podem exigir um template aprovado pela Meta quando não houver uma janela de conversa ativa de 24 horas.

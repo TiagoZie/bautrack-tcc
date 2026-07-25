@@ -8,8 +8,17 @@ teamsRouter.use(requireUser)
 
 
 // listar equipes
-teamsRouter.get('/', async (_req, res, next) => {
+teamsRouter.get('/', async (req, res, next) => {
   try {
+    const params = []
+    const where = req.user.role === 'site_manager'
+      ? `WHERE teams.created_by = $1 OR EXISTS (
+          SELECT 1 FROM work_teams
+          JOIN works ON works.id = work_teams.work_id
+          WHERE work_teams.team_id = teams.id AND works.manager_id = $1
+        )`
+      : ''
+    if (req.user.role === 'site_manager') params.push(req.user.id)
     const result = await query(
       `
       SELECT
@@ -20,9 +29,11 @@ teamsRouter.get('/', async (_req, res, next) => {
       FROM teams
       LEFT JOIN team_members
         ON team_members.team_id = teams.id
+      ${where}
       GROUP BY teams.id
       ORDER BY teams.name
       `,
+      params,
     )
 
     return res.json({
@@ -179,7 +190,12 @@ teamsRouter.post('/', requireRole('admin','site_manager'), async (req,res,next)=
 
 teamsRouter.delete('/:teamId', requireRole('admin', 'site_manager'), async (req, res, next) => {
   try {
-    const result = await query('DELETE FROM teams WHERE id = $1 RETURNING id, name', [req.params.teamId])
+    const result = await query(
+      req.user.role === 'admin'
+        ? 'DELETE FROM teams WHERE id = $1 RETURNING id, name'
+        : 'DELETE FROM teams WHERE id = $1 AND created_by = $2 RETURNING id, name',
+      req.user.role === 'admin' ? [req.params.teamId] : [req.params.teamId, req.user.id],
+    )
     if (!result.rows[0]) return res.status(404).json({ error: 'Equipe não encontrada.' })
     return res.json({ deletedTeam: result.rows[0] })
   } catch (error) { return next(error) }
@@ -191,6 +207,17 @@ teamsRouter.delete('/:teamId', requireRole('admin', 'site_manager'), async (req,
 teamsRouter.get('/:teamId/members', async(req,res,next)=>{
 
   try{
+
+    const access = await query(
+      req.user.role === 'admin'
+        ? 'SELECT id FROM teams WHERE id = $1'
+        : `SELECT id FROM teams WHERE id = $1 AND (created_by = $2 OR EXISTS (
+            SELECT 1 FROM work_teams JOIN works ON works.id = work_teams.work_id
+            WHERE work_teams.team_id = teams.id AND works.manager_id = $2
+          ))`,
+      req.user.role === 'admin' ? [req.params.teamId] : [req.params.teamId, req.user.id],
+    )
+    if (!access.rows[0]) return res.status(403).json({ error: 'Você não tem acesso a esta equipe.' })
 
     const result = await query(
       `

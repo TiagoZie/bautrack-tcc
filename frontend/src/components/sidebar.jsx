@@ -1,7 +1,10 @@
 import logo from "../assets/logo_maior.png";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 
 function Sidebar() {
+    const location = useLocation();
+    const activeSection = location.pathname === "/" && location.hash === "#metas" ? "metas" : "obras";
+
     return (
         <aside className="sidebar">
             <div className="brand">
@@ -15,8 +18,20 @@ function Sidebar() {
             </div>
 
             <nav className="nav-list" aria-label="Modulos do sistema">
-                <Link to="/#obras">Obras</Link>
-                <Link to="/#metas">Metas</Link>
+                <Link
+                    to={{ pathname: "/", hash: "#obras" }}
+                    className={activeSection === "obras" ? "is-active" : undefined}
+                    aria-current={activeSection === "obras" ? "page" : undefined}
+                >
+                    Obras
+                </Link>
+                <Link
+                    to={{ pathname: "/", hash: "#metas" }}
+                    className={activeSection === "metas" ? "is-active" : undefined}
+                    aria-current={activeSection === "metas" ? "page" : undefined}
+                >
+                    Metas
+                </Link>
                 <Link to="/equipe">Equipe</Link>
             </nav>
         </aside>

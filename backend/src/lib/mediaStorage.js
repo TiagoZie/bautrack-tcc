@@ -14,8 +14,11 @@ const EXT_BY_MIME = {
 }
 
 export async function savePhotoBuffer(buffer, mimeType) {
+  if (!EXT_BY_MIME[mimeType]) {
+    throw Object.assign(new Error('Tipo de imagem não permitido.'), { status: 415 })
+  }
   await mkdir(UPLOAD_DIR, { recursive: true })
-  const ext = EXT_BY_MIME[mimeType] || 'jpg'
+  const ext = EXT_BY_MIME[mimeType]
   const filename = `${randomUUID()}.${ext}`
   await writeFile(path.join(UPLOAD_DIR, filename), buffer)
   return `/uploads/progress-photos/${filename}`

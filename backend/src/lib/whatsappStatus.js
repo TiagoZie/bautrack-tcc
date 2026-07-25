@@ -25,7 +25,7 @@ export function buildGoalResponsePrompt(workName, goalTitle, description = '') {
     `Meta da obra ${workName}`,
     goalTitle,
     description ? description : null,
-    'Envie uma foto do andamento até as 17:00 e responda com:',
+    'Envie uma foto do andamento até as 17h e responda com:',
     '1 = concluída',
     '2 = em atraso',
     '3 = não iniciada',

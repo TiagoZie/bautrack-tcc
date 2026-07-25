@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import Metric from '../components/Metric'
 import Sidebar from '../components/sidebar'
 import StatusBadge from '../components/StatusBadge'
-import { apiRequest } from '../services/api'
+import { API_BASE_URL, apiRequest } from '../services/api'
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24
 const todayIso = () => {
@@ -15,6 +15,8 @@ const statusLabels = {
   pending: 'Pendente',
   completed: 'Concluida',
   delayed: 'Atrasada',
+  failed: 'Não concluída',
+  under_review: 'Foto recebida',
 }
 
 const weatherLabels = { 0: 'Céu limpo', 1: 'Predominantemente limpo', 2: 'Parcialmente nublado', 3: 'Nublado', 45: 'Neblina', 48: 'Neblina', 51: 'Garoa', 53: 'Garoa', 55: 'Garoa', 61: 'Chuva', 63: 'Chuva', 65: 'Chuva forte', 80: 'Pancadas de chuva', 81: 'Pancadas de chuva', 82: 'Pancadas fortes', 95: 'Trovoadas' }
@@ -36,6 +38,16 @@ const formatDate = (date) => {
   }).format(new Date(date))
 }
 
+const dateKey = (date) => {
+  const value = toDay(date)
+  return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`
+}
+
+const shortDate = (date) => new Intl.DateTimeFormat('pt-BR', {
+  day: '2-digit',
+  month: '2-digit',
+}).format(date)
+
 const toDay = (date) => {
   const value = date ? new Date(date) : new Date()
   return new Date(value.getFullYear(), value.getMonth(), value.getDate())
@@ -55,7 +67,11 @@ const normalizeGoal = (goal) => ({
   teamId: goal.team_id,
   status: goal.status,
   createdAt: goal.created_at,
+  photos: goal.photos || [],
+  whatsappResponses: goal.whatsapp_responses || [],
 })
+
+const photoSrc = (url) => url?.startsWith('/') ? `${API_BASE_URL}${url}` : url
 
 const normalizeExpense = (expense) => ({
   id: expense.id,
@@ -122,6 +138,7 @@ const normalizeWork = (work, goals, expenses) => {
 
 function Dashboard({ session, setSession }) {
   const navigate = useNavigate()
+  const location = useLocation()
   const [apiWorks, setApiWorks] = useState([])
   const [goals, setGoals] = useState([])
   const [expenses, setExpenses] = useState([])
@@ -131,6 +148,8 @@ function Dashboard({ session, setSession }) {
   const [teamRevision, setTeamRevision] = useState(0)
   const [weather, setWeather] = useState(null)
   const [activeWorkId, setActiveWorkId] = useState('')
+  const [showAnalytics, setShowAnalytics] = useState(false)
+  const activeSection = location.hash === '#metas' ? 'metas' : 'obras'
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
   const [goalError, setGoalError] = useState('')
@@ -199,6 +218,11 @@ function Dashboard({ session, setSession }) {
     }
   }, [session.token, canManage])
 
+  useEffect(() => {
+    const refresh = window.setInterval(loadProtectedData, 15_000)
+    return () => window.clearInterval(refresh)
+  }, [loadProtectedData])
+
   const visibleWorks = useMemo(
     () => apiWorks.map((work) => normalizeWork(work, goals, expenses)),
     [apiWorks, goals, expenses],
@@ -242,6 +266,33 @@ function Dashboard({ session, setSession }) {
 
     return { budget, avgProgress, delayedGoals, worksCount: visibleWorks.length }
   }, [visibleWorks])
+
+  const dailyAnalytics = useMemo(() => {
+    const today = toDay()
+    const days = Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(today)
+      date.setDate(today.getDate() - (6 - index))
+      return { date, key: dateKey(date), expenses: 0, goals: 0, completed: 0 }
+    })
+    const daysByKey = new Map(days.map((day) => [day.key, day]))
+
+    expenses.forEach((expense) => {
+      const day = daysByKey.get(dateKey(expense.spentAt))
+      if (day) day.expenses += expense.amount
+    })
+    goals.forEach((goal) => {
+      const day = daysByKey.get(dateKey(goal.targetDate))
+      if (!day) return
+      day.goals += 1
+      if (goal.status === 'completed') day.completed += 1
+    })
+
+    return {
+      days,
+      maxExpenses: Math.max(...days.map((day) => day.expenses), 1),
+      maxGoals: Math.max(...days.map((day) => day.goals), 1),
+    }
+  }, [expenses, goals])
 
   async function handleCreateGoal(event) {
   event.preventDefault()
@@ -381,9 +432,9 @@ function Dashboard({ session, setSession }) {
             </p>
           </div>
           <div className="topbar-actions">
-            {canManage ? <a className="primary-button button-link" href="#metas">
+            {canManage ? <Link className="primary-button button-link" to={{ pathname: '/', hash: '#metas' }}>
               Nova meta diaria
-            </a> : null}
+            </Link> : null}
             {session.user.role === 'admin' ? <button type="button" className="icon-button" onClick={() => navigate('/obras')}>
               Adicionar obra
             </button> : null}
@@ -402,6 +453,40 @@ function Dashboard({ session, setSession }) {
           <Metric label="Orcamento total" value={formatCurrency(totals.budget)} detail="obras cadastradas" />
         </section>
 
+        <section className="analytics-toggle" aria-label="Análises do painel">
+          <div>
+            <span className="eyebrow">Acompanhamento</span>
+            <strong>Gastos e metas dos últimos 7 dias</strong>
+          </div>
+          <button type="button" className="secondary-button" onClick={() => setShowAnalytics((visible) => !visible)} aria-expanded={showAnalytics}>
+            {showAnalytics ? 'Ocultar gráficos' : 'Ver gráficos'}
+          </button>
+        </section>
+
+        {showAnalytics ? <section className="analytics-grid" aria-label="Gráficos dos últimos sete dias">
+          <article className="panel chart-panel">
+            <div className="panel-heading"><div><span className="eyebrow">Financeiro</span><h2>Gastos por dia</h2></div></div>
+            <div className="bar-chart" role="img" aria-label="Gráfico de gastos por dia nos últimos sete dias">
+              {dailyAnalytics.days.map((day) => <div className="chart-column" key={day.key}>
+                <span className="chart-value">{day.expenses ? formatCurrency(day.expenses) : '—'}</span>
+                <div className="chart-track"><span className="expense-bar" style={{ height: `${(day.expenses / dailyAnalytics.maxExpenses) * 100}%` }} /></div>
+                <small>{shortDate(day.date)}</small>
+              </div>)}
+            </div>
+          </article>
+          <article className="panel chart-panel">
+            <div className="panel-heading"><div><span className="eyebrow">Planejamento</span><h2>Metas por dia</h2></div></div>
+            <div className="bar-chart" role="img" aria-label="Gráfico de metas previstas e concluídas por dia nos últimos sete dias">
+              {dailyAnalytics.days.map((day) => <div className="chart-column" key={day.key}>
+                <span className="chart-value">{day.completed}/{day.goals}</span>
+                <div className="chart-track goal-track"><span className="goal-bar" style={{ height: `${(day.goals / dailyAnalytics.maxGoals) * 100}%` }} /><span className="completed-bar" style={{ height: `${(day.completed / dailyAnalytics.maxGoals) * 100}%` }} /></div>
+                <small>{shortDate(day.date)}</small>
+              </div>)}
+            </div>
+            <p className="chart-legend"><span className="legend-planned" /> previstas <span className="legend-completed" /> concluídas</p>
+          </article>
+        </section> : null}
+
         {isLoading ? (
           <section className="panel">
             <p className="empty-state">Carregando dados do sistema...</p>
@@ -418,8 +503,13 @@ function Dashboard({ session, setSession }) {
         ) : null}
 
         {activeWork ? (
-          <section className="content-grid">
-            <section className="panel wide" id="obras">
+          <>
+          <nav className="dashboard-tabs" aria-label="Seções do painel">
+            <Link className={activeSection === 'obras' ? 'is-active' : ''} to={{ pathname: '/', hash: '#obras' }}>Obras</Link>
+            <Link className={activeSection === 'metas' ? 'is-active' : ''} to={{ pathname: '/', hash: '#metas' }}>Metas</Link>
+          </nav>
+          <section className={`content-grid section-${activeSection}`}>
+            <section className="panel wide works-panel" id="obras">
               <div className="panel-heading">
                 <div>
                   <span className="eyebrow">Obras</span>
@@ -428,11 +518,7 @@ function Dashboard({ session, setSession }) {
                 <label className="work-selector">
                   Selecionar obra
                   <select value={activeWork.id} onChange={(event) => setActiveWorkId(event.target.value)}>
-                    {visibleWorks.map((work) => (
-                      <option key={work.id} value={work.id}>
-                        {work.name}
-                      </option>
-                    ))}
+                    {visibleWorks.map((work) => <option key={work.id} value={work.id}>{work.name}</option>)}
                   </select>
                 </label>
                 {session.user.role === 'admin' ? <button type="button" className="danger-button" onClick={handleDeleteWork}>Excluir obra</button> : null}
@@ -539,6 +625,12 @@ function Dashboard({ session, setSession }) {
 
               {canManage ? <form className="code-form" onSubmit={handleCreateGoal}>
                 <label>
+                  Obra referente
+                  <select value={activeWork.id} onChange={(event) => setActiveWorkId(event.target.value)}>
+                    {visibleWorks.map((work) => <option key={work.id} value={work.id}>{work.name}</option>)}
+                  </select>
+                </label>
+                <label>
                   Equipe responsável
                   <select name="teamId" required defaultValue="">
                     <option value="" disabled>Selecione uma equipe</option>
@@ -551,7 +643,7 @@ function Dashboard({ session, setSession }) {
                 </label>
                 <label>
                   Descricao
-                  <textarea name="description" placeholder="Detalhes para a equipe" />
+                  <textarea name="description" defaultValue="Confirme pelo WhatsApp quando concluir e envie uma foto do andamento." placeholder="Detalhes para a equipe" />
                 </label>
                 <label>
                   Data alvo
@@ -598,6 +690,8 @@ function Dashboard({ session, setSession }) {
                           Excluir
                         </button> : null}
                       </div>
+                      {goal.whatsappResponses.length ? <p className="whatsapp-response">Confirmação WhatsApp: {goal.whatsappResponses.map((response) => `${response.worker_name}: ${statusLabels[{ 1: 'completed', 2: 'delayed', 3: 'failed' }[response.response_code]] || 'recebida'}`).join(' · ')}</p> : null}
+                      {goal.photos.length ? <div className="goal-photos" aria-label={`Fotos da meta ${goal.title}`}>{goal.photos.map((photo) => <a key={photo.id} href={photoSrc(photo.photo_url)} target="_blank" rel="noreferrer"><img src={photoSrc(photo.photo_url)} alt={photo.note || `Foto enviada para ${goal.title}`} /></a>)}</div> : null}
                     </article>
                   ))
                 ) : (
@@ -607,6 +701,7 @@ function Dashboard({ session, setSession }) {
             </section>
 
           </section>
+          </>
         ) : null}
       </section>
     </main>
