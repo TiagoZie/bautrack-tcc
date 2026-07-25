@@ -29,23 +29,30 @@ if (process.env.NODE_ENV === 'production' && !process.env.WHATSAPP_APP_SECRET) {
   throw new Error('WHATSAPP_APP_SECRET is required in production to verify WhatsApp webhooks.')
 }
 
-const allowedOrigins = frontendOrigin.split(',').map((origin) => origin.trim()).filter(Boolean)
+const allowedOrigins = frontendOrigin
+  .split(',')
+  .map(origin => origin.trim().replace(/\/$/, ''))
+  .filter(Boolean)
 
-// Enable only when the deployment sits behind one trusted reverse proxy.
-if (process.env.TRUST_PROXY === '1') {
-  app.set('trust proxy', 1)
-}
+console.log('Allowed Origins:', allowedOrigins)
 
 app.use(
   cors({
     origin: (origin, callback) => {
+      console.log('Origin recebida:', origin)
+
       if (!origin) {
-        callback(null, false)
-      } else if (allowedOrigins.includes(origin)) {
-        callback(null, true)
-      } else {
-        callback(new Error('Not allowed by CORS'))
+        return callback(null, true)
       }
+
+      const cleanOrigin = origin.replace(/\/$/, '')
+
+      if (allowedOrigins.includes(cleanOrigin)) {
+        return callback(null, true)
+      }
+
+      console.log('Origem bloqueada:', cleanOrigin)
+      callback(new Error('Not allowed by CORS'))
     },
     credentials: false,
   }),
