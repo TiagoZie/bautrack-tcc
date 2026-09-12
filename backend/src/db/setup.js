@@ -13,6 +13,10 @@ async function setup() {
   // migrações mantêm instalações locais anteriores compatíveis com equipes.
   await query('ALTER TABLE workers ADD COLUMN IF NOT EXISTS phone_hash TEXT')
   await query('ALTER TABLE daily_goals ADD COLUMN IF NOT EXISTS team_id UUID REFERENCES teams(id) ON DELETE RESTRICT')
+  await query('ALTER TABLE daily_goals ADD COLUMN IF NOT EXISTS status_updated_at TIMESTAMPTZ')
+  await query('UPDATE daily_goals SET status_updated_at = created_at WHERE status_updated_at IS NULL')
+  await query('ALTER TABLE daily_goals ALTER COLUMN status_updated_at SET DEFAULT now()')
+  await query('ALTER TABLE daily_goals ALTER COLUMN status_updated_at SET NOT NULL')
   await query('ALTER TABLE worker_sessions ALTER COLUMN access_code_id DROP NOT NULL')
   await query('ALTER TABLE whatsapp_sends ADD COLUMN IF NOT EXISTS reminder_sent_at TIMESTAMPTZ')
   await query('CREATE UNIQUE INDEX IF NOT EXISTS workers_phone_hash_unique_idx ON workers(phone_hash) WHERE phone_hash IS NOT NULL')

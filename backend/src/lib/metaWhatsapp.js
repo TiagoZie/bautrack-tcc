@@ -146,7 +146,7 @@ export async function processMetaWebhook(payload) {
         // A confirmação de recebimento da foto não depende do download do arquivo.
         // Isso permite acompanhar a evidência mesmo quando o provedor restringe
         // temporariamente o acesso à URL da mídia.
-        await query(`UPDATE daily_goals SET status = 'under_review' WHERE id = $1 AND status = 'pending'`, [goal.id])
+        await query(`UPDATE daily_goals SET status = 'under_review', status_updated_at = now() WHERE id = $1 AND status = 'pending'`, [goal.id])
         try {
           const { buffer, mimeType } = await downloadMedia(message.image.id)
           const photoUrl = await savePhotoBuffer(buffer, mimeType)
@@ -159,7 +159,7 @@ export async function processMetaWebhook(payload) {
       if (response) {
         await query(`INSERT INTO whatsapp_goal_responses (daily_goal_id, worker_id, response_code) VALUES ($1, $2, $3)
                      ON CONFLICT (daily_goal_id, worker_id) DO UPDATE SET response_code = EXCLUDED.response_code, received_at = now()`, [goal.id, worker.id, response.responseCode])
-        await query('UPDATE daily_goals SET status = $1 WHERE id = $2', [response.status, goal.id])
+        await query('UPDATE daily_goals SET status = $1, status_updated_at = now() WHERE id = $2', [response.status, goal.id])
       }
     }
 

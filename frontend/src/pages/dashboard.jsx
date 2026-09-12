@@ -39,6 +39,7 @@ const formatDate = (date) => {
 }
 
 const dateKey = (date) => {
+  if (typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)) return date
   const value = toDay(date)
   return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`
 }
@@ -49,7 +50,9 @@ const shortDate = (date) => new Intl.DateTimeFormat('pt-BR', {
 }).format(date)
 
 const toDay = (date) => {
-  const value = date ? new Date(date) : new Date()
+  const value = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)
+    ? new Date(`${date}T00:00:00`)
+    : date ? new Date(date) : new Date()
   return new Date(value.getFullYear(), value.getMonth(), value.getDate())
 }
 
@@ -73,6 +76,17 @@ const normalizeGoal = (goal) => ({
 
 const photoSrc = (url) => url?.startsWith('/') ? `${API_BASE_URL}${url}` : url
 
+const googleDriveUrl = (value) => {
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' && (url.hostname === 'drive.google.com' || url.hostname === 'docs.google.com')
+      ? url.toString()
+      : null
+  } catch {
+    return null
+  }
+}
+
 const normalizeExpense = (expense) => ({
   id: expense.id,
   workId: expense.work_id,
@@ -81,6 +95,44 @@ const normalizeExpense = (expense) => ({
   amount: Number(expense.amount_cents || 0) / 100,
   spentAt: expense.spent_at,
 })
+
+function LineChart({ days, series, ariaLabel, formatValue }) {
+  const width = 640
+  const height = 220
+  const padding = { top: 18, right: 18, bottom: 28, left: 44 }
+  const values = series.flatMap((line) => days.map((day) => line.value(day)).filter(Number.isFinite))
+  const maximum = Math.max(...values, 1)
+  const roundedMaximum = maximum <= 10 ? Math.ceil(maximum) : Math.ceil(maximum / 10) * 10
+  const plotWidth = width - padding.left - padding.right
+  const plotHeight = height - padding.top - padding.bottom
+  const x = (index) => padding.left + (days.length > 1 ? (index / (days.length - 1)) * plotWidth : plotWidth / 2)
+  const y = (value) => padding.top + plotHeight - (value / roundedMaximum) * plotHeight
+  const ticks = [0, 0.5, 1]
+
+  return <div className="line-chart" role="img" aria-label={ariaLabel}>
+    <svg viewBox={`0 0 ${width} ${height}`} aria-hidden="true" preserveAspectRatio="none">
+      {ticks.map((tick) => {
+        const value = Math.round(roundedMaximum * tick)
+        const lineY = y(value)
+        return <g key={tick}>
+          <line className="chart-grid-line" x1={padding.left} x2={width - padding.right} y1={lineY} y2={lineY} />
+          <text className="chart-axis-label" x={padding.left - 8} y={lineY + 4} textAnchor="end">{formatValue(value)}</text>
+        </g>
+      })}
+      {days.map((day, index) => <text className="chart-axis-label" key={day.key} x={x(index)} y={height - 7} textAnchor="middle">{shortDate(day.date)}</text>)}
+      {series.map((line) => {
+        const points = days
+          .map((day, index) => ({ value: line.value(day), x: x(index) }))
+          .filter((point) => Number.isFinite(point.value))
+        return <g key={line.label}>
+          {points.length > 1 ? <polyline className="chart-line" points={points.map((point) => `${point.x},${y(point.value)}`).join(' ')} stroke={line.color} /> : null}
+          {points.map((point) => <circle className="chart-point" key={`${line.label}-${point.x}`} cx={point.x} cy={y(point.value)} r="4" fill={line.color}><title>{`${line.label}: ${formatValue(point.value)}`}</title></circle>)}
+        </g>
+      })}
+    </svg>
+    <p className="chart-legend">{series.map((line) => <span key={line.label}><i style={{ background: line.color }} />{line.label}</span>)}</p>
+  </div>
+}
 
 const normalizeWork = (work, goals, expenses) => {
   const createdAt = work.created_at
@@ -142,6 +194,10 @@ function Dashboard({ session, setSession }) {
   const [apiWorks, setApiWorks] = useState([])
   const [goals, setGoals] = useState([])
   const [expenses, setExpenses] = useState([])
+  const [progressHistory, setProgressHistory] = useState([])
+  const [documentLinks, setDocumentLinks] = useState([])
+  const [isLinksOpen, setIsLinksOpen] = useState(false)
+  const [linksError, setLinksError] = useState('')
   const [teamMembers, setTeamMembers] = useState([])
   const [workTeams, setWorkTeams] = useState([])
   const [availableTeams, setAvailableTeams] = useState([])
@@ -234,6 +290,18 @@ function Dashboard({ session, setSession }) {
   const workGoals = activeWork ? goals.filter((goal) => goal.workId === activeWork.id) : []
 
   useEffect(() => {
+    if (!currentWorkId) {
+      setProgressHistory([])
+      return undefined
+    }
+    let mounted = true
+    apiRequest(`/works/${currentWorkId}/progress-history`, { token: session.token })
+      .then((data) => { if (mounted) setProgressHistory(data.history || []) })
+      .catch(() => { if (mounted) setProgressHistory([]) })
+    return () => { mounted = false }
+  }, [currentWorkId, session.token])
+
+  useEffect(() => {
     if (!currentWorkId || !canManage) return undefined
     let mounted = true
     apiRequest('/teams', { token: session.token })
@@ -293,6 +361,17 @@ function Dashboard({ session, setSession }) {
       maxGoals: Math.max(...days.map((day) => day.goals), 1),
     }
   }, [expenses, goals])
+
+  const progressAnalytics = useMemo(() => {
+    const today = toDay()
+    const historyByDay = new Map(progressHistory.map((item) => [dateKey(item.snapshot_date), item]))
+    return Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(today)
+      date.setDate(today.getDate() - (6 - index))
+      const item = historyByDay.get(dateKey(date))
+      return { date, key: dateKey(date), progress: item ? Number(item.progress) : null, expectedProgress: item ? Number(item.expected_progress) : null }
+    })
+  }, [progressHistory])
 
   async function handleCreateGoal(event) {
   event.preventDefault()
@@ -398,6 +477,38 @@ function Dashboard({ session, setSession }) {
     } catch (err) { setGoalError(err.message) }
   }
 
+  const emptyDocumentLink = () => ({ id: `new-${Date.now()}-${Math.random()}`, type: 'project', label: '', url: '' })
+
+  async function handleOpenLinks() {
+    if (!activeWork) return
+    setLinksError('')
+    setDocumentLinks([])
+    setIsLinksOpen(true)
+    try {
+      const response = await apiRequest(`/works/${activeWork.id}/links`, { token: session.token })
+      setDocumentLinks(response.links || [])
+    } catch (err) { setLinksError(`Não foi possível carregar os links: ${err.message}`) }
+  }
+
+  async function handleSaveLinks(event) {
+    event.preventDefault()
+    if (!activeWork) return
+    setLinksError('')
+    try {
+      const response = await apiRequest(`/works/${activeWork.id}/links`, {
+        method: 'PUT',
+        token: session.token,
+        body: { links: documentLinks.map(({ type, label, url }) => ({ type, label, url })) },
+      })
+      setDocumentLinks(response.links || [])
+      setIsLinksOpen(false)
+    } catch (err) { setLinksError(err.message) }
+  }
+
+  function updateDocumentLink(id, field, value) {
+    setDocumentLinks((links) => links.map((link) => link.id === id ? { ...link, [field]: value } : link))
+  }
+
   async function handleAssignTeam(event) {
     event.preventDefault()
     const teamId = new FormData(event.currentTarget).get('teamId')
@@ -456,7 +567,7 @@ function Dashboard({ session, setSession }) {
         <section className="analytics-toggle" aria-label="Análises do painel">
           <div>
             <span className="eyebrow">Acompanhamento</span>
-            <strong>Gastos e metas dos últimos 7 dias</strong>
+            <strong>Gastos, metas e avanço dos últimos 7 dias</strong>
           </div>
           <button type="button" className="secondary-button" onClick={() => setShowAnalytics((visible) => !visible)} aria-expanded={showAnalytics}>
             {showAnalytics ? 'Ocultar gráficos' : 'Ver gráficos'}
@@ -466,24 +577,16 @@ function Dashboard({ session, setSession }) {
         {showAnalytics ? <section className="analytics-grid" aria-label="Gráficos dos últimos sete dias">
           <article className="panel chart-panel">
             <div className="panel-heading"><div><span className="eyebrow">Financeiro</span><h2>Gastos por dia</h2></div></div>
-            <div className="bar-chart" role="img" aria-label="Gráfico de gastos por dia nos últimos sete dias">
-              {dailyAnalytics.days.map((day) => <div className="chart-column" key={day.key}>
-                <span className="chart-value">{day.expenses ? formatCurrency(day.expenses) : '—'}</span>
-                <div className="chart-track"><span className="expense-bar" style={{ height: `${(day.expenses / dailyAnalytics.maxExpenses) * 100}%` }} /></div>
-                <small>{shortDate(day.date)}</small>
-              </div>)}
-            </div>
+            <LineChart days={dailyAnalytics.days} ariaLabel="Gráfico de linha dos gastos por dia nos últimos sete dias" formatValue={formatCurrency} series={[{ label: 'Gastos', color: '#217346', value: (day) => day.expenses }]} />
           </article>
           <article className="panel chart-panel">
             <div className="panel-heading"><div><span className="eyebrow">Planejamento</span><h2>Metas por dia</h2></div></div>
-            <div className="bar-chart" role="img" aria-label="Gráfico de metas previstas e concluídas por dia nos últimos sete dias">
-              {dailyAnalytics.days.map((day) => <div className="chart-column" key={day.key}>
-                <span className="chart-value">{day.completed}/{day.goals}</span>
-                <div className="chart-track goal-track"><span className="goal-bar" style={{ height: `${(day.goals / dailyAnalytics.maxGoals) * 100}%` }} /><span className="completed-bar" style={{ height: `${(day.completed / dailyAnalytics.maxGoals) * 100}%` }} /></div>
-                <small>{shortDate(day.date)}</small>
-              </div>)}
-            </div>
-            <p className="chart-legend"><span className="legend-planned" /> previstas <span className="legend-completed" /> concluídas</p>
+            <LineChart days={dailyAnalytics.days} ariaLabel="Gráfico de linha das metas previstas e concluídas por dia nos últimos sete dias" formatValue={(value) => String(value)} series={[{ label: 'Previstas', color: '#70ad47', value: (day) => day.goals }, { label: 'Concluídas', color: '#217346', value: (day) => day.completed }]} />
+          </article>
+          <article className="panel chart-panel progress-chart-panel">
+            <div className="panel-heading"><div><span className="eyebrow">Avanço da obra</span><h2>Avanço calculado diariamente</h2></div></div>
+            <LineChart days={progressAnalytics} ariaLabel="Gráfico de linha do avanço calculado diariamente" formatValue={(value) => `${value}%`} series={[{ label: 'Avanço calculado', color: '#217346', value: (day) => day.progress }, { label: 'Esperado no prazo', color: '#ed7d31', value: (day) => day.expectedProgress }]} />
+            <p className="helper-text">Cada ponto registrado representa o cálculo salvo naquele dia.</p>
           </article>
         </section> : null}
 
@@ -526,7 +629,12 @@ function Dashboard({ session, setSession }) {
 
               <div className="work-detail">
                 <div>
-                  <h3>{activeWork.name}</h3>
+                  <div className="work-title">
+                    <h3>{activeWork.name}</h3>
+                    {canManage ? <button type="button" className="work-links-button" onClick={handleOpenLinks} title="Projetos e contratos" aria-label={`Abrir links de projetos e contratos da obra ${activeWork.name}`}>
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.6 13.4a4 4 0 0 0 5.7.1l2.4-2.4a4 4 0 0 0-5.7-5.7l-1.4 1.4M13.4 10.6a4 4 0 0 0-5.7-.1l-2.4 2.4a4 4 0 0 0 5.7 5.7l1.4-1.4" /></svg>
+                    </button> : null}
+                  </div>
                   <p>
                     {activeWork.stage} · gestao de {activeWork.manager}
                   </p>
@@ -539,14 +647,6 @@ function Dashboard({ session, setSession }) {
                     Clima {weather.risk.level} · {weather.risk.score}
                   </div> : null}
                 </div>
-              </div>
-
-              <div className="progress-row">
-                <span>Avanco calculado</span>
-                <strong>{activeWork.progress}%</strong>
-              </div>
-              <div className="progress-track">
-                <span style={{ width: `${activeWork.progress}%` }} />
               </div>
 
               <div className="data-table">
@@ -703,6 +803,31 @@ function Dashboard({ session, setSession }) {
           </section>
           </>
         ) : null}
+
+        {isLinksOpen ? <div className="modal-backdrop" role="presentation" onMouseDown={() => setIsLinksOpen(false)}>
+          <section className="links-modal" role="dialog" aria-modal="true" aria-labelledby="links-modal-title" onMouseDown={(event) => event.stopPropagation()}>
+            <div className="panel-heading">
+              <div><span className="eyebrow">Google Drive</span><h2 id="links-modal-title">Projetos e contratos</h2><p className="helper-text">Links da obra {activeWork?.name}.</p></div>
+              <button type="button" className="icon-button" onClick={() => setIsLinksOpen(false)} aria-label="Fechar janela">×</button>
+            </div>
+            <form className="links-form" onSubmit={handleSaveLinks}>
+              {documentLinks.length ? <div className="document-link-list">
+                {documentLinks.map((link) => <div className="document-link-row" key={link.id}>
+                  <select value={link.type} onChange={(event) => updateDocumentLink(link.id, 'type', event.target.value)} aria-label="Tipo do link"><option value="project">Projeto</option><option value="contract">Contrato</option></select>
+                  <input value={link.label} onChange={(event) => updateDocumentLink(link.id, 'label', event.target.value)} placeholder="Nome do arquivo ou pasta" required />
+                  <input type="url" value={link.url} onChange={(event) => updateDocumentLink(link.id, 'url', event.target.value)} placeholder="https://drive.google.com/..." required />
+                  {googleDriveUrl(link.url) ? <a className="open-link-button" href={googleDriveUrl(link.url)} target="_blank" rel="noreferrer">Abrir</a> : null}
+                  <button type="button" className="remove-link-button" onClick={() => setDocumentLinks((links) => links.filter((item) => item.id !== link.id))} aria-label={`Remover ${link.label || 'link'}`}>×</button>
+                </div>)}
+              </div> : <p className="empty-state">Nenhum link salvo. Adicione os projetos ou contratos desta obra.</p>}
+              {linksError ? <p className="form-error">{linksError}</p> : null}
+              <div className="links-modal-actions">
+                <button type="button" className="secondary-button" onClick={() => setDocumentLinks((links) => [...links, emptyDocumentLink()])}>Adicionar link</button>
+                <button type="submit" className="primary-button">Salvar links</button>
+              </div>
+            </form>
+          </section>
+        </div> : null}
       </section>
     </main>
   )

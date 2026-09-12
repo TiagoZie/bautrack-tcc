@@ -1,0 +1,27 @@
+CÁLCULO DO AVANÇO DA OBRA
+==========================
+
+O sistema salva uma medição por dia para cada obra. Esse valor aparece no
+gráfico "Avanço calculado diariamente" e não é uma barra preenchida à mão.
+
+1. Primeiro, ele vê as metas que já venceram até aquele dia.
+2. Mede a porcentagem dessas metas que foram concluídas.
+3. Também mede quanto do prazo total da obra já passou. Esse é o avanço
+   esperado para a data.
+4. O resultado usa 75% do cumprimento das metas e 25% do prazo decorrido.
+5. Para cada meta atrasada, há um desconto proporcional de até 20 pontos.
+6. O resultado final nunca fica abaixo de 0% nem acima de 100%.
+
+Fórmula resumida:
+
+avanço = (metas concluídas x 75%) + (prazo decorrido x 25%) - desconto por atraso
+
+Exemplo: se 80% das metas vencidas foram concluídas, 40% do prazo passou e
+não há atraso, o avanço é 70%:
+
+(80 x 0,75) + (40 x 0,25) = 70
+
+Importante: o gráfico só mostra pontos que já foram registrados. O backend
+cria ou atualiza a medição da data atual ao iniciar e a cada hora. Existe só
+um ponto por obra em cada dia; os dias anteriores permanecem como foram
+salvos, para formar um histórico real.

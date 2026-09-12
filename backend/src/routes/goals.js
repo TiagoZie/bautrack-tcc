@@ -203,7 +203,7 @@ goalsRouter.patch('/:goalId/status', requireUser, async (req, res, next) => {
     const result = await query(
       `
         UPDATE daily_goals
-        SET status = $1
+        SET status = $1, status_updated_at = now()
         WHERE id = $2
         RETURNING *
       `,

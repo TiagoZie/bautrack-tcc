@@ -14,6 +14,7 @@ import { weatherRouter } from './routes/weather.js'
 import { apiLimiter, webhookLimiter } from './lib/rateLimit.js'
 import { teamsRouter } from './routes/teams.js'
 import { workersRouter } from './routes/workers.js'
+import { recordAllDailyProgressSnapshots } from './lib/progressSnapshots.js'
 import { allowsUnsignedWebhook, processMetaWebhook, verifyIncomingWebhook, verifyWebhookRequest } from './lib/metaWhatsapp.js'
 
 
@@ -123,4 +124,10 @@ app.use((error, _req, res, _next) => {
 
 app.listen(port, () => {
   console.log(`Bautrack API running on http://127.0.0.1:${port}`)
+
+  const saveDailyProgress = () => recordAllDailyProgressSnapshots()
+    .catch((error) => console.error('[Progresso diário] Não foi possível registrar os snapshots:', error.message))
+
+  saveDailyProgress()
+  setInterval(saveDailyProgress, 60 * 60 * 1000)
 })

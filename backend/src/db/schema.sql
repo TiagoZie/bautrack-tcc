@@ -114,6 +114,25 @@ CREATE TABLE IF NOT EXISTS work_teams (
   PRIMARY KEY(work_id, team_id)
 );
 
+CREATE TABLE IF NOT EXISTS work_links (
+
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+  work_id UUID NOT NULL REFERENCES works(id)
+    ON DELETE CASCADE,
+
+  link_type TEXT NOT NULL
+    CHECK(link_type IN ('project', 'contract')),
+
+  label TEXT NOT NULL,
+
+  url TEXT NOT NULL,
+
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 
 
 CREATE TABLE IF NOT EXISTS worker_qr_codes (
@@ -199,7 +218,31 @@ CREATE TABLE IF NOT EXISTS daily_goals (
   status TEXT NOT NULL DEFAULT 'pending'
     CHECK(status IN ('pending','completed','delayed','failed')),
 
+  status_updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS work_progress_snapshots (
+
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+  work_id UUID NOT NULL REFERENCES works(id)
+    ON DELETE CASCADE,
+
+  snapshot_date DATE NOT NULL DEFAULT CURRENT_DATE,
+
+  progress INTEGER NOT NULL CHECK(progress >= 0 AND progress <= 100),
+
+  expected_progress INTEGER NOT NULL CHECK(expected_progress >= 0 AND expected_progress <= 100),
+
+  completed_goals INTEGER NOT NULL DEFAULT 0,
+
+  due_goals INTEGER NOT NULL DEFAULT 0,
+
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+  UNIQUE(work_id, snapshot_date)
 );
 
 

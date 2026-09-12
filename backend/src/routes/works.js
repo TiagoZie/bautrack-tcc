@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { pool, query } from '../db/pool.js'
 import { requireRole, requireUser } from '../lib/auth.js'
+import { recordDailyProgressSnapshot } from '../lib/progressSnapshots.js'
 
 export const worksRouter = Router()
 
@@ -15,6 +16,101 @@ async function canManageWork(user, workId) {
   )
   return Boolean(result.rows[0])
 }
+
+function normalizeGoogleDriveLink(link) {
+  try {
+    const url = new URL(link.url?.trim())
+    const isGoogleDrive = url.protocol === 'https:' && (
+      url.hostname === 'drive.google.com'
+      || url.hostname.endsWith('.drive.google.com')
+      || url.hostname === 'docs.google.com'
+    )
+    if (!isGoogleDrive) return null
+    const linkType = link.type === 'contract' ? 'contract' : link.type === 'project' ? 'project' : null
+    const label = link.label?.trim()
+    if (!linkType || !label) return null
+    return { type: linkType, label, url: url.toString() }
+  } catch {
+    return null
+  }
+}
+
+worksRouter.get('/:workId/links', requireRole('admin', 'site_manager'), async (req, res, next) => {
+  try {
+    if (!(await canManageWork(req.user, req.params.workId))) {
+      return res.status(403).json({ error: 'Você não tem acesso a esta obra.' })
+    }
+    const result = await query(
+      `SELECT id, link_type AS type, label, url
+       FROM work_links WHERE work_id = $1
+       ORDER BY link_type, created_at`,
+      [req.params.workId],
+    )
+    return res.json({ links: result.rows })
+  } catch (error) { return next(error) }
+})
+
+worksRouter.put('/:workId/links', requireRole('admin', 'site_manager'), async (req, res, next) => {
+  try {
+    if (!(await canManageWork(req.user, req.params.workId))) {
+      return res.status(403).json({ error: 'Você não tem acesso a esta obra.' })
+    }
+    if (!Array.isArray(req.body.links) || req.body.links.length > 20) {
+      return res.status(400).json({ error: 'Envie até 20 links.' })
+    }
+    const links = req.body.links.map(normalizeGoogleDriveLink)
+    if (links.some((link) => !link)) {
+      return res.status(400).json({ error: 'Preencha nome, tipo e um link válido do Google Drive para cada item.' })
+    }
+
+    const client = await pool.connect()
+    const savedLinks = []
+    try {
+      await client.query('BEGIN')
+      await client.query('DELETE FROM work_links WHERE work_id = $1', [req.params.workId])
+      for (const link of links) {
+        const inserted = await client.query(
+          `INSERT INTO work_links (work_id, link_type, label, url)
+           VALUES ($1, $2, $3, $4)
+           RETURNING id, link_type AS type, label, url`,
+          [req.params.workId, link.type, link.label, link.url],
+        )
+        savedLinks.push(inserted.rows[0])
+      }
+      await client.query('COMMIT')
+    } catch (error) {
+      await client.query('ROLLBACK')
+      throw error
+    } finally {
+      client.release()
+    }
+    return res.json({ links: savedLinks })
+  } catch (error) { return next(error) }
+})
+
+worksRouter.get('/:workId/progress-history', async (req, res, next) => {
+  try {
+    const workResult = await query(
+      req.user.role === 'admin'
+        ? 'SELECT id, created_at, deadline FROM works WHERE id = $1'
+        : 'SELECT id, created_at, deadline FROM works WHERE id = $1 AND manager_id = $2',
+      req.user.role === 'admin' ? [req.params.workId] : [req.params.workId, req.user.id],
+    )
+    const work = workResult.rows[0]
+    if (!work) return res.status(404).json({ error: 'Obra não encontrada.' })
+
+    await recordDailyProgressSnapshot(work)
+
+    const history = await query(
+      `SELECT snapshot_date, progress, expected_progress, completed_goals, due_goals
+       FROM work_progress_snapshots
+       WHERE work_id = $1 AND snapshot_date >= CURRENT_DATE - 6
+       ORDER BY snapshot_date ASC`,
+      [work.id],
+    )
+    return res.json({ history: history.rows })
+  } catch (error) { return next(error) }
+})
 
 
 // listar obras

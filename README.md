@@ -2,6 +2,7 @@
 frontend/   Interface React
 backend/    API Express
 docker-compose.yml   PostgreSQL + Adminer
+CALCULO_AVANCO.txt   Explicação simples do cálculo diário de avanço
 
 ## Portas
 
