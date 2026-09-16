@@ -341,9 +341,48 @@ select:focus {
 .line-chart svg {
   display: block;
   width: 100%;
-  height: 220px;
-  overflow: visible;
+  max-width: 860px;
+  height: auto;
+  aspect-ratio: 640 / 220;
+  overflow: hidden;
 }
+
+.analytics-controls {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 18px;
+  margin: 0 0 18px;
+  padding: 14px 16px;
+  border: 1px solid #dce4df;
+  border-radius: 10px;
+  background: #f8fbf8;
+}
+
+.period-control { display: inline-flex; flex-wrap: wrap; gap: 7px; }
+.period-control button {
+  padding: 7px 12px;
+  border: 1px solid #cfdad4;
+  border-radius: 7px;
+  color: #40534d;
+  background: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.period-control button.is-active { border-color: #217346; color: #fff; background: #217346; }
+
+.work-chart-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.work-chart-filter legend { width: 100%; margin-bottom: 4px; color: #40534d; font-size: 13px; font-weight: 750; }
+.work-chart-filter label { display: inline-flex; align-items: center; gap: 6px; color: #40534d; font-size: 13px; }
+.work-chart-filter input { accent-color: #217346; }
 
 .chart-grid-line { stroke: #d9e2dc; stroke-width: 1; }
 .chart-axis-label { fill: #64756f; font-size: 11px; }
@@ -892,6 +931,14 @@ button:focus-visible {
   .topbar-actions > *,
   .segmented-control button {
     flex: 1;
+  }
+
+  .analytics-controls {
+    flex-direction: column;
+  }
+
+  .work-chart-filter {
+    width: 100%;
   }
 
   .metric-grid,

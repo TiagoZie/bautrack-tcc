@@ -90,6 +90,8 @@ worksRouter.put('/:workId/links', requireRole('admin', 'site_manager'), async (r
 
 worksRouter.get('/:workId/progress-history', async (req, res, next) => {
   try {
+    const requestedDays = Number.parseInt(req.query.days, 10)
+    const days = [7, 30, 365].includes(requestedDays) ? requestedDays : 7
     const workResult = await query(
       req.user.role === 'admin'
         ? 'SELECT id, created_at, deadline FROM works WHERE id = $1'
@@ -104,9 +106,9 @@ worksRouter.get('/:workId/progress-history', async (req, res, next) => {
     const history = await query(
       `SELECT snapshot_date, progress, expected_progress, completed_goals, due_goals
        FROM work_progress_snapshots
-       WHERE work_id = $1 AND snapshot_date >= CURRENT_DATE - 6
+       WHERE work_id = $1 AND snapshot_date >= CURRENT_DATE - ($2 - 1)
        ORDER BY snapshot_date ASC`,
-      [work.id],
+      [work.id, days],
     )
     return res.json({ history: history.rows })
   } catch (error) { return next(error) }

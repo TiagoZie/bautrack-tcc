@@ -60,6 +60,45 @@ const clamp = (value, min = 0, max = 100) => Math.min(Math.max(value, min), max)
 
 const daysBetween = (start, end) => Math.round((toDay(end) - toDay(start)) / MS_PER_DAY)
 
+const analyticsPeriods = {
+  week: { label: 'Semana', days: 7, buckets: 7 },
+  month: { label: 'Mês', days: 30, buckets: 6 },
+  year: { label: 'Ano', days: 365, buckets: 12 },
+}
+
+const chartColors = ['#217346', '#ed7d31', '#4472c4', '#9e480e', '#7030a0', '#00a6a6']
+
+function createAnalyticsBuckets(period) {
+  const { days, buckets } = analyticsPeriods[period]
+  const today = toDay()
+  const firstDay = new Date(today)
+  firstDay.setDate(today.getDate() - days + 1)
+
+  return Array.from({ length: buckets }, (_, index) => {
+    const startOffset = Math.floor((index * days) / buckets)
+    const endOffset = Math.floor(((index + 1) * days) / buckets) - 1
+    const start = new Date(firstDay)
+    const end = new Date(firstDay)
+    start.setDate(firstDay.getDate() + startOffset)
+    end.setDate(firstDay.getDate() + endOffset)
+    return {
+      date: end,
+      key: `${dateKey(start)}-${dateKey(end)}`,
+      start,
+      end,
+      label: buckets > 7 ? new Intl.DateTimeFormat('pt-BR', { month: 'short' }).format(end) : shortDate(end),
+      expenses: 0,
+      goals: 0,
+      completed: 0,
+    }
+  })
+}
+
+const bucketForDate = (buckets, date) => {
+  const day = toDay(date)
+  return buckets.find((bucket) => day >= bucket.start && day <= bucket.end)
+}
+
 const normalizeGoal = (goal) => ({
   id: goal.id,
   workId: goal.work_id,
@@ -110,7 +149,7 @@ function LineChart({ days, series, ariaLabel, formatValue }) {
   const ticks = [0, 0.5, 1]
 
   return <div className="line-chart" role="img" aria-label={ariaLabel}>
-    <svg viewBox={`0 0 ${width} ${height}`} aria-hidden="true" preserveAspectRatio="none">
+    <svg viewBox={`0 0 ${width} ${height}`} aria-hidden="true" preserveAspectRatio="xMinYMid meet">
       {ticks.map((tick) => {
         const value = Math.round(roundedMaximum * tick)
         const lineY = y(value)
@@ -119,7 +158,10 @@ function LineChart({ days, series, ariaLabel, formatValue }) {
           <text className="chart-axis-label" x={padding.left - 8} y={lineY + 4} textAnchor="end">{formatValue(value)}</text>
         </g>
       })}
-      {days.map((day, index) => <text className="chart-axis-label" key={day.key} x={x(index)} y={height - 7} textAnchor="middle">{shortDate(day.date)}</text>)}
+      {days.map((day, index) => {
+        const showLabel = days.length <= 7 || index === 0 || index === days.length - 1 || index % Math.ceil(days.length / 6) === 0
+        return showLabel ? <text className="chart-axis-label" key={day.key} x={x(index)} y={height - 7} textAnchor="middle">{day.label || shortDate(day.date)}</text> : null
+      })}
       {series.map((line) => {
         const points = days
           .map((day, index) => ({ value: line.value(day), x: x(index) }))
@@ -194,7 +236,7 @@ function Dashboard({ session, setSession }) {
   const [apiWorks, setApiWorks] = useState([])
   const [goals, setGoals] = useState([])
   const [expenses, setExpenses] = useState([])
-  const [progressHistory, setProgressHistory] = useState([])
+  const [progressHistories, setProgressHistories] = useState({})
   const [documentLinks, setDocumentLinks] = useState([])
   const [isLinksOpen, setIsLinksOpen] = useState(false)
   const [linksError, setLinksError] = useState('')
@@ -205,6 +247,8 @@ function Dashboard({ session, setSession }) {
   const [weather, setWeather] = useState(null)
   const [activeWorkId, setActiveWorkId] = useState('')
   const [showAnalytics, setShowAnalytics] = useState(false)
+  const [analyticsPeriod, setAnalyticsPeriod] = useState('week')
+  const [selectedAnalyticsWorkIds, setSelectedAnalyticsWorkIds] = useState([])
   const activeSection = location.hash === '#metas' ? 'metas' : 'obras'
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
@@ -290,16 +334,29 @@ function Dashboard({ session, setSession }) {
   const workGoals = activeWork ? goals.filter((goal) => goal.workId === activeWork.id) : []
 
   useEffect(() => {
-    if (!currentWorkId) {
-      setProgressHistory([])
+    setSelectedAnalyticsWorkIds((current) => {
+      const availableIds = visibleWorks.map((work) => work.id)
+      const keptIds = current.filter((id) => availableIds.includes(id))
+      const nextIds = keptIds.length ? keptIds : availableIds.slice(0, 1)
+      return nextIds.length === current.length && nextIds.every((id, index) => id === current[index]) ? current : nextIds
+    })
+  }, [visibleWorks])
+
+  useEffect(() => {
+    if (!selectedAnalyticsWorkIds.length) {
+      setProgressHistories({})
       return undefined
     }
     let mounted = true
-    apiRequest(`/works/${currentWorkId}/progress-history`, { token: session.token })
-      .then((data) => { if (mounted) setProgressHistory(data.history || []) })
-      .catch(() => { if (mounted) setProgressHistory([]) })
+    const days = analyticsPeriods[analyticsPeriod].days
+    Promise.all(selectedAnalyticsWorkIds.map(async (workId) => {
+      const data = await apiRequest(`/works/${workId}/progress-history?days=${days}`, { token: session.token })
+      return [workId, data.history || []]
+    }))
+      .then((entries) => { if (mounted) setProgressHistories(Object.fromEntries(entries)) })
+      .catch(() => { if (mounted) setProgressHistories({}) })
     return () => { mounted = false }
-  }, [currentWorkId, session.token])
+  }, [analyticsPeriod, selectedAnalyticsWorkIds, session.token])
 
   useEffect(() => {
     if (!currentWorkId || !canManage) return undefined
@@ -336,42 +393,34 @@ function Dashboard({ session, setSession }) {
   }, [visibleWorks])
 
   const dailyAnalytics = useMemo(() => {
-    const today = toDay()
-    const days = Array.from({ length: 7 }, (_, index) => {
-      const date = new Date(today)
-      date.setDate(today.getDate() - (6 - index))
-      return { date, key: dateKey(date), expenses: 0, goals: 0, completed: 0 }
+    const days = createAnalyticsBuckets(analyticsPeriod)
+    const selectedIds = new Set(selectedAnalyticsWorkIds)
+    expenses.filter((expense) => selectedIds.has(expense.workId)).forEach((expense) => {
+      const bucket = bucketForDate(days, expense.spentAt)
+      if (bucket) bucket.expenses += expense.amount
     })
-    const daysByKey = new Map(days.map((day) => [day.key, day]))
-
-    expenses.forEach((expense) => {
-      const day = daysByKey.get(dateKey(expense.spentAt))
-      if (day) day.expenses += expense.amount
+    goals.filter((goal) => selectedIds.has(goal.workId)).forEach((goal) => {
+      const bucket = bucketForDate(days, goal.targetDate)
+      if (!bucket) return
+      bucket.goals += 1
+      if (goal.status === 'completed') bucket.completed += 1
     })
-    goals.forEach((goal) => {
-      const day = daysByKey.get(dateKey(goal.targetDate))
-      if (!day) return
-      day.goals += 1
-      if (goal.status === 'completed') day.completed += 1
-    })
-
-    return {
-      days,
-      maxExpenses: Math.max(...days.map((day) => day.expenses), 1),
-      maxGoals: Math.max(...days.map((day) => day.goals), 1),
-    }
-  }, [expenses, goals])
+    return { days }
+  }, [analyticsPeriod, expenses, goals, selectedAnalyticsWorkIds])
 
   const progressAnalytics = useMemo(() => {
-    const today = toDay()
-    const historyByDay = new Map(progressHistory.map((item) => [dateKey(item.snapshot_date), item]))
-    return Array.from({ length: 7 }, (_, index) => {
-      const date = new Date(today)
-      date.setDate(today.getDate() - (6 - index))
-      const item = historyByDay.get(dateKey(date))
-      return { date, key: dateKey(date), progress: item ? Number(item.progress) : null, expectedProgress: item ? Number(item.expected_progress) : null }
-    })
-  }, [progressHistory])
+    const buckets = createAnalyticsBuckets(analyticsPeriod)
+    return buckets.map((bucket) => ({
+      ...bucket,
+      progressByWork: Object.fromEntries(selectedAnalyticsWorkIds.map((workId) => {
+        const latest = (progressHistories[workId] || []).filter((item) => {
+          const day = toDay(item.snapshot_date)
+          return day >= bucket.start && day <= bucket.end
+        }).at(-1)
+        return [workId, latest ? Number(latest.progress) : null]
+      })),
+    }))
+  }, [analyticsPeriod, progressHistories, selectedAnalyticsWorkIds])
 
   async function handleCreateGoal(event) {
   event.preventDefault()
@@ -567,28 +616,42 @@ function Dashboard({ session, setSession }) {
         <section className="analytics-toggle" aria-label="Análises do painel">
           <div>
             <span className="eyebrow">Acompanhamento</span>
-            <strong>Gastos, metas e avanço dos últimos 7 dias</strong>
+            <strong>Gastos, metas e avanço por período e obra</strong>
           </div>
           <button type="button" className="secondary-button" onClick={() => setShowAnalytics((visible) => !visible)} aria-expanded={showAnalytics}>
             {showAnalytics ? 'Ocultar gráficos' : 'Ver gráficos'}
           </button>
         </section>
 
-        {showAnalytics ? <section className="analytics-grid" aria-label="Gráficos dos últimos sete dias">
+        {showAnalytics ? <>
+          <section className="analytics-controls" aria-label="Filtros dos gráficos">
+            <div className="period-control" role="group" aria-label="Período dos gráficos">
+              {Object.entries(analyticsPeriods).map(([key, period]) => <button key={key} type="button" className={analyticsPeriod === key ? 'is-active' : ''} onClick={() => setAnalyticsPeriod(key)}>{period.label}</button>)}
+            </div>
+            <fieldset className="work-chart-filter">
+              <legend>Obras para comparar</legend>
+              {visibleWorks.map((work) => <label key={work.id}>
+                <input type="checkbox" checked={selectedAnalyticsWorkIds.includes(work.id)} onChange={() => setSelectedAnalyticsWorkIds((current) => current.includes(work.id) ? current.filter((id) => id !== work.id) : [...current, work.id])} />
+                {work.name}
+              </label>)}
+            </fieldset>
+          </section>
+          <section className="analytics-grid" aria-label={`Gráficos por ${analyticsPeriods[analyticsPeriod].label.toLowerCase()}`}>
           <article className="panel chart-panel">
-            <div className="panel-heading"><div><span className="eyebrow">Financeiro</span><h2>Gastos por dia</h2></div></div>
-            <LineChart days={dailyAnalytics.days} ariaLabel="Gráfico de linha dos gastos por dia nos últimos sete dias" formatValue={formatCurrency} series={[{ label: 'Gastos', color: '#217346', value: (day) => day.expenses }]} />
+            <div className="panel-heading"><div><span className="eyebrow">Financeiro</span><h2>Gastos no período</h2></div></div>
+            <LineChart days={dailyAnalytics.days} ariaLabel="Gráfico de linha dos gastos no período selecionado" formatValue={formatCurrency} series={[{ label: 'Gastos', color: '#217346', value: (day) => day.expenses }]} />
           </article>
           <article className="panel chart-panel">
-            <div className="panel-heading"><div><span className="eyebrow">Planejamento</span><h2>Metas por dia</h2></div></div>
-            <LineChart days={dailyAnalytics.days} ariaLabel="Gráfico de linha das metas previstas e concluídas por dia nos últimos sete dias" formatValue={(value) => String(value)} series={[{ label: 'Previstas', color: '#70ad47', value: (day) => day.goals }, { label: 'Concluídas', color: '#217346', value: (day) => day.completed }]} />
+            <div className="panel-heading"><div><span className="eyebrow">Planejamento</span><h2>Metas no período</h2></div></div>
+            <LineChart days={dailyAnalytics.days} ariaLabel="Gráfico de linha das metas previstas e concluídas no período selecionado" formatValue={(value) => String(value)} series={[{ label: 'Previstas', color: '#70ad47', value: (day) => day.goals }, { label: 'Concluídas', color: '#217346', value: (day) => day.completed }]} />
           </article>
           <article className="panel chart-panel progress-chart-panel">
-            <div className="panel-heading"><div><span className="eyebrow">Avanço da obra</span><h2>Avanço calculado diariamente</h2></div></div>
-            <LineChart days={progressAnalytics} ariaLabel="Gráfico de linha do avanço calculado diariamente" formatValue={(value) => `${value}%`} series={[{ label: 'Avanço calculado', color: '#217346', value: (day) => day.progress }, { label: 'Esperado no prazo', color: '#ed7d31', value: (day) => day.expectedProgress }]} />
-            <p className="helper-text">Cada ponto registrado representa o cálculo salvo naquele dia.</p>
+            <div className="panel-heading"><div><span className="eyebrow">Avanço das obras</span><h2>Comparação de avanço calculado</h2></div></div>
+            {selectedAnalyticsWorkIds.length ? <LineChart days={progressAnalytics} ariaLabel="Gráfico de linha comparando o avanço calculado das obras selecionadas" formatValue={(value) => `${value}%`} series={selectedAnalyticsWorkIds.map((workId, index) => ({ label: visibleWorks.find((work) => work.id === workId)?.name || 'Obra', color: chartColors[index % chartColors.length], value: (day) => day.progressByWork[workId] }))} /> : <p className="empty-state">Selecione ao menos uma obra para visualizar o avanço.</p>}
+            <p className="helper-text">Cada ponto mostra o último cálculo registrado no intervalo selecionado.</p>
           </article>
-        </section> : null}
+          </section>
+        </> : null}
 
         {isLoading ? (
           <section className="panel">
