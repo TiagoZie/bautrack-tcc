@@ -143,9 +143,7 @@ export async function processMetaWebhook(payload) {
       const response = mapGoalResponseCode(body || message.image?.caption || '')
 
       if (message.type === 'image') {
-        // A confirmação de recebimento da foto não depende do download do arquivo.
-        // Isso permite acompanhar a evidência mesmo quando o provedor restringe
-        // temporariamente o acesso à URL da mídia.
+        // A confirmação de recebimento da foto não depende do download do arquivo no momento
         await query(`UPDATE daily_goals SET status = 'under_review', status_updated_at = now() WHERE id = $1 AND status = 'pending'`, [goal.id])
         try {
           const { buffer, mimeType } = await downloadMedia(message.image.id)

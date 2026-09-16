@@ -103,13 +103,13 @@ authRouter.post('/worker-entry', authenticationLimiter, async (req, res, next) =
   }
 })
 
-authRouter.post('/worker-qr-login', authenticationLimiter, async (req,res,next)=>{
+authRouter.post('/worker-qr-login', authenticationLimiter, async (req, res, next) => {
   try {
     const { code } = req.body
 
     if (!code) {
       return res.status(400).json({
-        error:'QR code obrigatório.'
+        error: 'QR code obrigatório.'
       })
     }
 
@@ -138,9 +138,9 @@ authRouter.post('/worker-qr-login', authenticationLimiter, async (req,res,next)=
     const worker = result.rows[0]
 
 
-    if(!worker){
+    if (!worker) {
       return res.status(401).json({
-        error:'QR inválido.'
+        error: 'QR inválido.'
       })
     }
 
@@ -153,21 +153,21 @@ authRouter.post('/worker-qr-login', authenticationLimiter, async (req,res,next)=
 
     return res.json({
       token: signWorkerToken({
- sessionId: session.rows[0].id,
- workerId: worker.id,
- name: worker.name,
- workerType: worker.worker_type
-}),
+        sessionId: session.rows[0].id,
+        workerId: worker.id,
+        name: worker.name,
+        workerType: worker.worker_type
+      }),
 
-      worker:{
-        id:worker.id,
-        name:worker.name,
-        workerType:worker.worker_type
+      worker: {
+        id: worker.id,
+        name: worker.name,
+        workerType: worker.worker_type
       }
     })
 
 
-  }catch(error){
+  } catch (error) {
     return next(error)
   }
 })
