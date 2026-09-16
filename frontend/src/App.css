@@ -382,7 +382,15 @@ select:focus {
 }
 .work-chart-filter legend { width: 100%; margin-bottom: 4px; color: #40534d; font-size: 13px; font-weight: 750; }
 .work-chart-filter label { display: inline-flex; align-items: center; gap: 6px; color: #40534d; font-size: 13px; }
-.work-chart-filter input { accent-color: #217346; }
+.work-chart-filter input[type='checkbox'] {
+  width: 16px;
+  min-width: 16px;
+  height: 16px;
+  min-height: 16px;
+  margin: 0;
+  padding: 0;
+  accent-color: #217346;
+}
 
 .chart-grid-line { stroke: #d9e2dc; stroke-width: 1; }
 .chart-axis-label { fill: #64756f; font-size: 11px; }
